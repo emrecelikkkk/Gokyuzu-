@@ -1,0 +1,12 @@
+{
+  "name": "Çoklu Model Hava & Radar Analizi",
+  "short_name": "Hava & Radar",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1628",
+  "theme_color": "#0b1628",
+  "lang": "tr",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
+
