@@ -1,0 +1,50 @@
+# Çoklu Model Hava & Radar Analizi
+
+ECMWF, GFS ve ICON modellerini yan yana gösteren, topluluk (ensemble) sıcaklık eğrisi, radar ve uydu görüntüleri içeren statik bir web uygulaması. Derleme adımı yoktur; doğrudan GitHub Pages üzerinde çalışır.
+
+## Özellikler
+
+- **Sıcaklık topluluk eğrisi:** ECMWF ensemble üyeleri (spaghetti) ve ana tahmin
+- **Sonraki 2 saat:** saatlik yağış zamanlaması ve topluluk yağış oranı
+- **Yükseklik düzeltmesi:** GPS rakımı ile model rakımı farkına göre (−6.5 °C/km), tüm değerlerde tutarlı
+- **Kar/yağmur fazı:** 0°C izotermi ile nokta rakımı karşılaştırması, kar üstü yağmur uyarısı
+- **Basınç:** istasyon basıncının model yüksekliğine göre standart atmosferden sapması
+- **Hava kalitesi:** Open-Meteo European AQI
+- **Radar ve uydu:** RainViewer, 10 dakikada bir yenilenir
+- **PWA:** Service Worker ile uygulama kabuğu önbelleği (canlı veri önbelleğe alınmaz)
+
+## Yerel çalıştırma
+
+Service Worker yalnızca `https://` veya `localhost` üzerinde çalışır:
+
+```bash
+python3 -m http.server 8000
+# http://localhost:8000 adresini açın
+```
+
+## Testler
+
+```bash
+npm install
+npm test
+```
+
+- `tests/unit.test.js`: `core.js` içindeki saf hesaplama fonksiyonları (DOM gerekmez)
+- `tests/e2e.test.js`: gerçek Chromium ile uçtan uca; dış API'ler taklit edilir, tarayıcı saat dilimi ile konum saat dilimi bilerek farklı tutulur
+
+CI her push'ta testleri çalıştırır (`.github/workflows/test.yml`).
+
+## Veri kaynakları ve atıf
+
+- Hava verisi: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Ücretsiz katman yalnızca kişisel/ticari olmayan kullanım içindir; ticari yayında Open-Meteo API anahtarlı planı gerekir.
+- Harita karoları: © OpenStreetMap katkıcıları. Yoğun trafik için kendi karo sağlayıcınızı kullanın.
+- Radar: [RainViewer](https://www.rainviewer.com/)
+- Yer adları: Nominatim (OpenStreetMap)
+
+## Sınırlamalar
+
+- **Arka plan bildirimi yok:** 2 saatlik bildirimler yalnızca uygulama açıkken çalışır. Sekme kapalıyken bildirim için sunucu tarafı Web Push gerekir; bu depoda yoktur.
+- **Resmi uyarılar:** Bu uygulama resmi değildir. Resmi uyarılar için [MGM](https://www.mgm.gov.tr/) kontrol edin.
+- **Kalibre değil:** "Uyum İndeksi" sezgisel bir göstergedir, istatistiksel bir olasılık değildir.
+- **Yükseklik düzeltmesi:** Kış inversiyonlarında kuru adyabatik yaklaşım hataya açıktır.
+- 
