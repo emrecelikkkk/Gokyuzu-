@@ -1,0 +1,15 @@
+{
+  "name": "coklu-model-hava-radar",
+  "version": "2.0.0",
+  "description": "Çoklu model (ECMWF, GFS, ICON) hava durumu ve radar analizi — statik web uygulaması",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "test:unit": "node tests/unit.test.js",
+    "test:e2e": "node tests/e2e.test.js",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "devDependencies": {
+    "playwright": "^1.47.0"
+  }
+}
