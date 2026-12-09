@@ -100,3 +100,26 @@ function aqiCategory(aqi) {
   if (aqi <= 100) return { label: "Çok Kötü", cls: "badge-bad" };
   return { label: "Aşırı Kötü", cls: "badge-bad" };
 }
+
+// ---- Güneş doğuş/batışı (astronomik hesap, NOAA/Alman Almanak yaklaşımı) ----
+// lat: enlem (°, kuzey +), lon: boylam (°, doğu +), dayMs: hedef günün UTC öğlen anı (ms).
+// Dönüş: { rise, set } (ms, UTC) veya kutup gündüzü/gecesinde null.
+function sunTimesUTC(lat, lon, dayMs) {
+  const rad = d => d * Math.PI / 180;
+  const deg = r => r * 180 / Math.PI;
+  const jd = dayMs / 86400000 + 2440587.5;
+  const n = Math.round(jd - 2451545.0 + 0.0008);     // gün sayısı (J2000'den)
+  const js = n - lon / 360;                           // ortalama güneş öğlesi (doğu boylamda öğle daha erken)
+  const M = (357.5291 + 0.98560028 * js) % 360;       // ortalama anomali (°)
+  const C = 1.9148 * Math.sin(rad(M)) + 0.02 * Math.sin(rad(2 * M)) + 0.0003 * Math.sin(rad(3 * M));
+  const lambda = (M + C + 180 + 102.9372) % 360;      // ekliptik boylam (°)
+  const jt = 2451545.0 + js + 0.0053 * Math.sin(rad(M)) - 0.0069 * Math.sin(rad(2 * lambda)); // öğle (JD)
+  const sinDec = Math.sin(rad(lambda)) * Math.sin(rad(23.4397));
+  const dec = Math.asin(sinDec);
+  // -0.833°: güneş yarıçapı + atmosferik kırılma
+  const cosW = (Math.sin(rad(-0.833)) - Math.sin(rad(lat)) * sinDec) / (Math.cos(rad(lat)) * Math.cos(dec));
+  if (cosW > 1 || cosW < -1) return null;             // kutup gündüzü / gecesi
+  const w = deg(Math.acos(cosW));
+  const toMs = j => (j - 2440587.5) * 86400000;
+  return { rise: toMs(jt - w / 360), set: toMs(jt + w / 360) };
+}
