@@ -130,7 +130,7 @@
           }
         } catch (_) {}
       }
-      showToast(title, body, tagPrefix === "test" ? "✓ Test bildirimi gönderildi" : "✓ 2 saatlik periyodik güncelleme");
+      showToast(title, body, tagPrefix === "test" ? "✓ Test bildirimi gönderildi" : "✓ Yağış uyarısı güncellendi");
     }
 
     document.getElementById("testNotifBtn").addEventListener("click", async () => {
@@ -140,9 +140,27 @@
       await sendWeatherNotification("test");
     });
 
-    // Gerçek 2 Saatlik Bildirim Zamanlayıcısı
+    // Yağış durumu uyarısı: 30 dakikada bir kontrol; yalnızca yağış durumu değişince bildirim
     let notifIntervalId = null;
-    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+    const CHECK_MS = 30 * 60 * 1000;
+
+    function notifyRainChange() {
+      const prevFlag = localStorage.getItem("hava_rain_soon");
+      const ev = rainChangeEvent(prevFlag, state.rainSoon);
+      localStorage.setItem("hava_rain_soon", state.rainSoon ? "1" : "0");
+      if (!ev) return;
+      const title = ev === "start" ? "🌧️ Yağış bekleniyor" : "🌤️ Yağış beklenmiyor";
+      const body = `${state.name}: ${state.rainSoonText || ""}`;
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          navigator.serviceWorker.getRegistration().then(reg => {
+            if (reg && reg.showNotification) reg.showNotification(title, { body, tag: `rain-${Date.now()}` });
+            else new Notification(title, { body });
+          }).catch(() => {});
+        } catch (_) {}
+      }
+      showToast(title, body, "✓ Yağış durumu değişti");
+    }
 
     function start2HourScheduler() {
       if (notifIntervalId) clearInterval(notifIntervalId);
@@ -152,10 +170,10 @@
       notifIntervalId = setInterval(async () => {
         if (localStorage.getItem("hava_notif_2h_enabled") !== "1") return;
         const lastSent = Number(localStorage.getItem("hava_notif_last_sent") || 0);
-        if (Date.now() - lastSent >= TWO_HOURS_MS) {
+        if (Date.now() - lastSent >= CHECK_MS) {
           localStorage.setItem("hava_notif_last_sent", String(Date.now()));
           await loadAllWeatherData(false);
-          if (state.lastLoadOk) await sendWeatherNotification("auto-2h");
+          if (state.lastLoadOk) notifyRainChange();
         }
       }, 60 * 1000);
     }
@@ -174,24 +192,25 @@
         localStorage.setItem("hava_notif_2h_enabled", "0");
         stop2HourScheduler();
         btn.classList.remove("btn-notif-active");
-        btn.textContent = "🔔 2s Bildirim";
-        showToast("🔕 2 Saatlik Takip Kapatıldı", "Otomatik 2 saatlik bildirimler durduruldu.", "Durum: Kapalı");
+        btn.textContent = "🔔 Yağış Uyarısı";
+        showToast("🔕 Yağış Uyarısı Kapatıldı", "Otomatik yağış uyarıları durduruldu.", "Durum: Kapalı");
       } else {
         if ("Notification" in window && Notification.permission === "default") {
           try { await Notification.requestPermission(); } catch (_) {}
         }
         localStorage.setItem("hava_notif_2h_enabled", "1");
         localStorage.setItem("hava_notif_last_sent", String(Date.now()));
+        if (state.rainSoon != null) localStorage.setItem("hava_rain_soon", state.rainSoon ? "1" : "0");
         start2HourScheduler();
         btn.classList.add("btn-notif-active");
-        btn.textContent = "🔔 2s Bildirim: Açık";
-        showToast("🔔 2 Saatlik Takip Açık", "Uygulama açıkken her 2 saatte bir güncel özet gösterilir. Sekme kapalıyken bildirim gelmez.", "Durum: Aktif (2 saatte bir)");
+        btn.textContent = "🔔 Yağış Uyarısı: Açık";
+        showToast("🔔 Yağış Uyarısı Açık", "Uygulama açıkken 30 dakikada bir kontrol edilir; yalnızca yağış durumu değişince bildirim gelir. Sekme kapalıyken bildirim gelmez.", "Durum: Aktif (30 dk'da bir kontrol)");
       }
     });
 
     if (localStorage.getItem("hava_notif_2h_enabled") === "1") {
       document.getElementById("notifToggleBtn").classList.add("btn-notif-active");
-      document.getElementById("notifToggleBtn").textContent = "🔔 2s Bildirim: Açık";
+      document.getElementById("notifToggleBtn").textContent = "🔔 Yağış Uyarısı: Açık";
       start2HourScheduler();
     }
 
@@ -852,6 +871,8 @@
         state.lastNear = nearSummary;
         const topluluk = ensembleRainProb(alignedPrec, nowIdx, 2, 0.2);
         const toplulukTxt = topluluk == null ? "" : ` • Topluluk (ECMWF ENS): üyelerin %${topluluk}'i yağış öngörüyor`;
+        state.rainSoon = rainSoonFlag(nearSummary, topluluk, 40);
+        state.rainSoonText = `${describeNearTerm(nearSummary)}${toplulukTxt}`;
         document.getElementById("nearTrackDetail").textContent = `Sonraki 2 saat: ${describeNearTerm(nearSummary)}${toplulukTxt} • 24s yağış ${best.prec24} mm (%${best.prob24}) • Rüzgar ${best.wind} km/s • 0°C seviyesi ${currentFreezingM} m${snowNote}.`;
 
         const phaseStrip = document.getElementById("phaseAlertStrip");
