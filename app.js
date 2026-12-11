@@ -901,8 +901,11 @@
         const capeHourlySlice = (res.hourly.cape_best_match || res.hourly.cape || []).slice(nowIdx, nowIdx + 24);
         const capeMax24 = capeHourlySlice.length ? Math.round(Math.max(capeNow, ...capeHourlySlice.map(v => Number(v || 0)))) : capeNow;
 
-        const visNowM = Number(res.current.visibility_best_match ?? res.current.visibility ?? 10000);
-        const visKm = +(visNowM / 1000).toFixed(1);
+        // Görüş: önce saatlik veri (şu anki saat), yoksa anlık değer. Veri yoksa varsayım yapılmaz.
+        const visHourly = res.hourly.visibility_best_match || res.hourly.visibility || [];
+        const visRawM = visHourly[nowIdx] ?? res.current.visibility_best_match ?? res.current.visibility;
+        const visClass = visibilityClass(visRawM);
+        const visKm = visClass === "none" ? null : +(Number(visRawM) / 1000).toFixed(1);
 
         const wearStatus = (effectiveTemp <= 2 || strongSnowPhase)
           ? { label: "Kalın Mont", cls: "badge-bad", sub: `Hissedilen ${best.app}°` }
@@ -918,10 +921,10 @@
 
         const roadStatus = rainOnSnowRisk
           ? { label: "Erime & Yüzey Akışı", cls: "badge-bad", sub: `Kar örtüsü (${snowDepthCm} cm) + yağmur` }
-          : (effectiveTemp <= 1 || isSnow(best.code) || strongSnowPhase || visKm < 2)
-          ? { label: visKm < 2 ? "Düşük Görüş / Sis" : "Buzlanma / Kar Riski", cls: "badge-bad", sub: `Görüş ${visKm} km • ${effectiveTemp}°` }
+          : (effectiveTemp <= 1 || isSnow(best.code) || strongSnowPhase || visClass === "fog")
+          ? { label: visClass === "fog" ? "Düşük Görüş / Sis" : "Buzlanma / Kar Riski", cls: "badge-bad", sub: `Görüş ${visKm ?? "—"} km • ${effectiveTemp}°` }
           : isRain(best.code) ? { label: "Islak Zemin", cls: "badge-warn", sub: "Takip mesafesini koru" }
-          : { label: "Açık", cls: "badge-good", sub: `Görüş ${visKm} km • Kuru yol` };
+          : { label: "Açık", cls: "badge-good", sub: `Görüş ${visKm ?? "—"} km • Kuru yol` };
 
         document.getElementById("lifestyleGrid").innerHTML = `
           <div class="life-item">
@@ -944,9 +947,11 @@
           ? { label: "Orta Konveksiyon", cls: "badge-warn", sub: `Anlık ${capeNow} • 24s Tepe: ${capeMax24} J/kg` }
           : { label: "Kararlı Atmosfer", cls: "badge-good", sub: `CAPE: ${capeNow} J/kg (24s maks ${capeMax24})` };
 
-        const visStatus = visKm < 2
-          ? { label: "Yoğun Sis (<2 km)", cls: "badge-bad", sub: `Görüş mesafesi ${visKm} km • Farları yak` }
-          : visKm < 5
+        const visStatus = visClass === "none"
+          ? { label: "Veri yok", cls: "badge-warn", sub: "Görüş verisi alınamadı" }
+          : visClass === "fog"
+          ? { label: "Yoğun Sis (<1 km)", cls: "badge-bad", sub: `Görüş mesafesi ${visKm} km • Farları yak` }
+          : visClass === "mist"
           ? { label: "Puslu / Sınırlı", cls: "badge-warn", sub: `Görüş mesafesi ${visKm} km` }
           : { label: "Açık Görüş", cls: "badge-good", sub: `Görüş mesafesi ${visKm} km` };
 
