@@ -477,8 +477,11 @@
     .m-meta-cell { text-align: right; color: var(--text-muted); font-size: 0.75rem; }
 
     @media (max-width: 680px) {
-      .model-row { grid-template-columns: 1fr auto; }
-      .m-rain-cell { display: none; }
+      /* Telefonda bilgi kaybolmasın: model adı + sıcaklık üstte, durum + yağış ortada, rüzgâr altta */
+      .model-row { grid-template-columns: 1fr auto; row-gap: 4px; }
+      .m-cond-cell { grid-column: 1; }
+      .m-rain-cell { grid-column: 2; text-align: right; }
+      .m-meta-cell { grid-column: 1 / -1; text-align: left; }
     }
 
     .daily-list { display: flex; flex-direction: column; gap: 5px; }
