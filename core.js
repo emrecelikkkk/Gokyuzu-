@@ -123,3 +123,19 @@ function sunTimesUTC(lat, lon, dayMs) {
   const toMs = j => (j - 2440587.5) * 86400000;
   return { rise: toMs(jt - w / 360), set: toMs(jt + w / 360) };
 }
+
+// ---- Yağış durumu değişim uyarısı ----
+// Yağış "yakında" sayılır: sonraki 2 saatte saatlik olasılık eşiği aşılırsa VEYA topluluk oranı eşiği aşarsa.
+function rainSoonFlag(nearSummary, toplulukPct, threshold = 40) {
+  const hourly = !!(nearSummary && nearSummary.onset >= 0);
+  const ens = toplulukPct != null && toplulukPct >= threshold;
+  return hourly || ens;
+}
+// Önceki durum ("1"/"0"/null) ile şimdiki durumu karşılaştırır.
+// null: bildirim yok (ilk kayıt ya da değişiklik yok), "start": yağış geldi, "stop": yağış beklenmiyor.
+function rainChangeEvent(prevFlag, nowRain) {
+  if (prevFlag == null) return null;
+  const prev = prevFlag === "1";
+  if (prev === !!nowRain) return null;
+  return nowRain ? "start" : "stop";
+}
