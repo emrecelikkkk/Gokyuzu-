@@ -148,3 +148,26 @@ function rainSoonHyst(wasOn, nearSummary, toplulukPct, on = 40, off = 25) {
   if (wasOn) return hourlyOn || (ens != null && ens >= off);
   return hourlyOn || (ens != null && ens >= on);
 }
+
+// ---- Özgün hava teması (WMO kodundan) ----
+// Renkler ve animasyonlar bu projeye aittir. Hiçbir dış tasarım veya görsel kullanılmaz.
+const TEMALAR = {
+  clear_day:   { top: "#2f6fb0", bottom: "#0b1628", fx: null },
+  clear_night: { top: "#0d1b3a", bottom: "#050a16", fx: "stars" },
+  cloudy:      { top: "#3b4a5f", bottom: "#0b1628", fx: null },
+  fog:         { top: "#4a5563", bottom: "#111826", fx: null },
+  rain:        { top: "#1f3550", bottom: "#070d1a", fx: "rain" },
+  snow:        { top: "#5d8fb8", bottom: "#132338", fx: "snow" },
+  storm:       { top: "#1a1f2e", bottom: "#05070d", fx: "rain" },
+};
+function themeFor(code, isDay) {
+  const c = Number(code);
+  if (!Number.isFinite(c)) return "cloudy";
+  if (c === 0 || c === 1) return isDay ? "clear_day" : "clear_night";
+  if (c === 2 || c === 3) return "cloudy";
+  if (c === 45 || c === 48) return "fog";
+  if ([71, 73, 75, 77, 85, 86].includes(c)) return "snow";
+  if (c >= 95) return "storm";
+  if (c >= 51) return "rain";
+  return "cloudy";
+}
