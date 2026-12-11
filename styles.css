@@ -557,4 +557,11 @@ body[data-theme="snow"] .hero-temp { text-shadow: 0 2px 14px rgba(186, 230, 253,
 
 .copyright {
   margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06);
-  font-size: 
+  font-size: 0.68rem; color: var(--text-muted); text-align: center; line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) { #weatherFx { display: none; } }
+
+/* Hava sahnesi (özgün SVG çizimleri) */
+.hero-scene { width: 180px; height: 144px; margin: 0 auto -6px; }
+.hero-scene:empty { display: none; }
+.hero-scene svg { width: 100%; height: 100%; display: block; }
