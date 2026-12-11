@@ -871,7 +871,8 @@
         state.lastNear = nearSummary;
         const topluluk = ensembleRainProb(alignedPrec, nowIdx, 2, 0.2);
         const toplulukTxt = topluluk == null ? "" : ` • Topluluk (ECMWF ENS): üyelerin %${topluluk}'i yağış öngörüyor`;
-        state.rainSoon = rainSoonFlag(nearSummary, topluluk, 40);
+        state.rainSoon = rainSoonHyst(localStorage.getItem("hava_rain_state") === "1", nearSummary, topluluk, 40, 25);
+        localStorage.setItem("hava_rain_state", state.rainSoon ? "1" : "0");
         state.rainSoonText = `${describeNearTerm(nearSummary)}${toplulukTxt}`;
         document.getElementById("nearTrackDetail").textContent = `Sonraki 2 saat: ${describeNearTerm(nearSummary)}${toplulukTxt} • 24s yağış ${best.prec24} mm (%${best.prob24}) • Rüzgar ${best.wind} km/s • 0°C seviyesi ${currentFreezingM} m${snowNote}.`;
 
