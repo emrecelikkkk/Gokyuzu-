@@ -812,6 +812,8 @@
 
         state.weatherCode = best.code;
         state.isDay = res.current.is_day_best_match ?? res.current.is_day ?? 1;
+        state.themeKey = themeFor(best.code, state.isDay);
+        applyTheme(state.themeKey);
 
         // 0°C İzotermi Yüksekliği & Kar Örtüsü Üzerine Yağmur (Rain-on-Snow) Analizi
         const flArr = res.hourly.freezing_level_height_best_match || res.hourly.freezing_level_height || [];
@@ -1318,6 +1320,39 @@
       if (window._applyCurrentAdvice) window._applyCurrentAdvice();
     });
 
+    // Hava temasına göre efekt katmanı (kar, yağmur, yıldız). Kendi animasyonlarımız.
+    function applyTheme(key) {
+      const tema = TEMALAR[key] || TEMALAR.cloudy;
+      document.body.dataset.theme = key;
+      if (state.fxKey === key) return;
+      state.fxKey = key;
+      const fx = document.getElementById("weatherFx");
+      fx.innerHTML = "";
+      const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!tema.fx || reduce) return;
+      const rnd = (a, b) => a + Math.random() * (b - a);
+      const count = tema.fx === "snow" ? 60 : tema.fx === "rain" ? 80 : 45;
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement("span");
+        el.style.left = rnd(0, 100) + "%";
+        el.style.animationDelay = rnd(-20, 0) + "s";
+        if (tema.fx === "snow") {
+          el.className = "flake";
+          el.style.fontSize = rnd(8, 16) + "px";
+          el.style.animationDuration = rnd(9, 18) + "s";
+          el.textContent = "•";
+        } else if (tema.fx === "rain") {
+          el.className = "drop";
+          el.style.animationDuration = rnd(0.7, 1.3) + "s";
+        } else {
+          el.className = "star";
+          el.style.top = rnd(0, 60) + "%";
+          el.style.animationDuration = rnd(2, 5) + "s";
+        }
+        fx.appendChild(el);
+      }
+    }
+
     const canvas = document.getElementById("skyCanvas"), ctx = canvas.getContext("2d");
     let ptsBg = [];
     function resize() {
@@ -1329,8 +1364,9 @@
       if (ts - lastDrawTs < 33) { requestAnimationFrame(loop); return; }
       lastDrawTs = ts;
       const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      g.addColorStop(0, state.isDay ? "#173052" : "#070d1a");
-      g.addColorStop(1, "#0b1628");
+      const tema = TEMALAR[state.themeKey] || TEMALAR.cloudy;
+      g.addColorStop(0, tema.top);
+      g.addColorStop(1, tema.bottom);
       ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = "rgba(226,232,240,0.35)";
       ptsBg.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); p.y += p.vy; if (p.y > canvas.height) p.y = 0; });
