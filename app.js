@@ -1329,6 +1329,7 @@
     function applyTheme(key) {
       const tema = TEMALAR[key] || TEMALAR.cloudy;
       document.body.dataset.theme = key;
+      document.getElementById("heroScene").innerHTML = sahneSvg(key);
       if (state.fxKey === key) return;
       state.fxKey = key;
       const fx = document.getElementById("weatherFx");
