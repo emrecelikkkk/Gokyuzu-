@@ -182,3 +182,58 @@ function visibilityClass(visM) {
   if (v < 5000) return "mist";
   return "open";
 }
+
+// ---- Özgün hava sahneleri (SVG, sıfırdan çizildi) ----
+// Her tema için bir sahne: kişi + hava öğesi. Dış görsel kullanılmaz.
+function sahneKisi({ mont, sapka, gozluk = false, sallama = 0, semsiye = false, atki = false }) {
+  const kafa = "#f5d0b5";
+  let parca = "";
+  // bacaklar
+  parca += `<rect x="90" y="108" width="8" height="40" rx="3" fill="#1e293b"/><rect x="102" y="108" width="8" height="40" rx="3" fill="#1e293b"/>`;
+  // gövde (mont)
+  parca += `<rect x="82" y="68" width="36" height="46" rx="12" fill="${mont}"/>`;
+  // kollar
+  parca += `<rect x="74" y="72" width="9" height="34" rx="4.5" fill="${mont}"/><rect x="117" y="72" width="9" height="34" rx="4.5" fill="${mont}"/>`;
+  // atkı
+  if (atki) parca += `<rect x="86" y="66" width="28" height="9" rx="4.5" fill="#f97316"/><circle cx="108" cy="78" r="3.5" fill="#fb923c"/>`;
+  // kafa
+  parca += `<circle cx="100" cy="56" r="14" fill="${kafa}"/>`;
+  // gözlük
+  if (gozluk) parca += `<rect x="90" y="52" width="8" height="5" rx="2" fill="#0f172a"/><rect x="102" y="52" width="8" height="5" rx="2" fill="#0f172a"/><rect x="98" y="53" width="4" height="1.5" fill="#0f172a"/>`;
+  // şapkalar
+  if (sapka === "gunes") {
+    parca += `<rect x="88" y="36" width="24" height="12" rx="6" fill="#e2b04a"/><ellipse cx="100" cy="47" rx="28" ry="5" fill="#e2b04a"/>`;
+  } else if (sapka === "bere") {
+    parca += `<path d="M86 50 Q86 38 100 38 Q114 38 114 50 Z" fill="#3b82f6"/><circle cx="100" cy="37" r="4" fill="#ffffff"/>`;
+  }
+  // şemsiye
+  if (semsiye) {
+    parca += `<line x1="100" y1="42" x2="100" y2="92" stroke="#475569" stroke-width="2.5"/>`;
+    parca += `<path d="M58 44 Q100 0 142 44 Q130 38 118 44 Q108 38 100 44 Q92 38 82 44 Q70 38 58 44 Z" fill="#ef4444"/>`;
+  }
+  return `<g transform="translate(${sallama} 0)">${parca}</g>`;
+}
+
+function sahneSvg(key) {
+  const yagmur = (x0) => [0, 1, 2, 3, 4, 5].map(i => `<line x1="${x0 + i * 24}" y1="${18 + (i % 3) * 14}" x2="${x0 + i * 24 - 5}" y2="${34 + (i % 3) * 14}" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" opacity="0.7"/>`).join("");
+  const kar = [[30, 30], [60, 18], [150, 26], [172, 52], [40, 62], [160, 92], [24, 100], [178, 118]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.5" fill="#f1f5f9" opacity="0.85"/>`).join("");
+  const bulut = (x, y, s = 1, op = 0.9) => `<g transform="translate(${x} ${y}) scale(${s})" opacity="${op}"><ellipse cx="0" cy="0" rx="24" ry="10" fill="#cbd5e1"/><ellipse cx="-12" cy="-6" rx="13" ry="10" fill="#e2e8f0"/><ellipse cx="8" cy="-8" rx="15" ry="12" fill="#e2e8f0"/></g>`;
+  const svgSar = (icerik) => `<svg viewBox="0 0 200 160" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true">${icerik}</svg>`;
+  switch (key) {
+    case "clear_day":
+      return svgSar(`<circle cx="158" cy="34" r="16" fill="#fbbf24"/><g stroke="#fbbf24" stroke-width="3" stroke-linecap="round"><line x1="158" y1="8" x2="158" y2="2"/><line x1="182" y1="34" x2="188" y2="34"/><line x1="176" y1="16" x2="180" y2="12"/><line x1="176" y1="52" x2="180" y2="56"/></g>` + sahneKisi({ mont: "#f59e0b", sapka: "gunes", gozluk: true }) + `<rect x="40" y="150" width="120" height="4" rx="2" fill="#334155" opacity="0.5"/>`);
+    case "clear_night":
+      return svgSar(`<path d="M160 22 A18 18 0 1 0 178 46 A14 14 0 1 1 160 22 Z" fill="#e2e8f0"/><circle cx="30" cy="30" r="1.8" fill="#e2e8f0"/><circle cx="54" cy="16" r="1.4" fill="#e2e8f0"/><circle cx="130" cy="58" r="1.4" fill="#e2e8f0"/><circle cx="20" cy="70" r="1.2" fill="#e2e8f0"/>` + sahneKisi({ mont: "#334155", sapka: "bere", atki: true }) + `<rect x="40" y="150" width="120" height="4" rx="2" fill="#334155" opacity="0.5"/>`);
+    case "cloudy":
+      return svgSar(bulut(60, 36, 1.1) + bulut(150, 50, 0.9, 0.75) + sahneKisi({ mont: "#64748b" }) + `<rect x="40" y="150" width="120" height="4" rx="2" fill="#334155" opacity="0.5"/>`);
+    case "fog":
+      return svgSar(`<g opacity="0.5">${bulut(70, 40, 1.2, 0.6)}${bulut(140, 70, 1, 0.5)}</g>` + sahneKisi({ mont: "#6b7280" }) + `<rect x="30" y="100" width="140" height="3" rx="1.5" fill="#cbd5e1" opacity="0.35"/><rect x="20" y="118" width="160" height="3" rx="1.5" fill="#cbd5e1" opacity="0.25"/>`);
+    case "rain":
+    case "storm":
+      return svgSar(bulut(150, 22, 1.0, 0.95) + yagmur(30) + sahneKisi({ mont: "#facc15", semsiye: true }) + `<rect x="40" y="150" width="120" height="4" rx="2" fill="#334155" opacity="0.5"/>`);
+    case "snow":
+      return svgSar(kar + sahneKisi({ mont: "#1d4ed8", sapka: "bere", atki: true }) + `<rect x="40" y="150" width="120" height="4" rx="2" fill="#e2e8f0" opacity="0.8"/>`);
+    default:
+      return svgSar(sahneKisi({ mont: "#64748b" }));
+  }
+}
