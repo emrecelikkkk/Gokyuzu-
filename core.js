@@ -139,3 +139,12 @@ function rainChangeEvent(prevFlag, nowRain) {
   if (prev === !!nowRain) return null;
   return nowRain ? "start" : "stop";
 }
+
+// Histerezisli yağış durumu: açmak için eşik (on), kapatmak için daha düşük eşik (off).
+// Eşik çevresinde gidip gelen tahmin, her ölçümde uyarı üretmesin diye.
+function rainSoonHyst(wasOn, nearSummary, toplulukPct, on = 40, off = 25) {
+  const hourlyOn = !!(nearSummary && nearSummary.onset >= 0);
+  const ens = toplulukPct;
+  if (wasOn) return hourlyOn || (ens != null && ens >= off);
+  return hourlyOn || (ens != null && ens >= on);
+}
