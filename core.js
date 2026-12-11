@@ -171,3 +171,14 @@ function themeFor(code, isDay) {
   if (c >= 51) return "rain";
   return "cloudy";
 }
+
+// ---- Yatay görüş sınıflandırması ----
+// Girdi: görüş mesafesi (metre) ya da null/NaN (veri yok).
+// Eşikler: <1 km yoğun sis, 1-5 km puslu, >=5 km açık. Veri yoksa "none" (açık varsayılmaz).
+function visibilityClass(visM) {
+  const v = Number(visM);
+  if (visM == null || !Number.isFinite(v)) return "none";
+  if (v < 1000) return "fog";
+  if (v < 5000) return "mist";
+  return "open";
+}
