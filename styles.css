@@ -539,3 +539,8 @@
   display: inline-block; width: 90px; height: 6px; border-radius: 99px;
   background: linear-gradient(90deg, #38bdf8, #22c55e, #facc15, #f97316, #ef4444);
 }
+
+.daily-note {
+  margin-top: 10px; font-size: 0.74rem; color: var(--text-muted);
+  border-top: 1px solid rgba(255,255,255,0.06); padding-top: 8px;
+}
