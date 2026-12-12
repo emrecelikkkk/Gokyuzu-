@@ -44,7 +44,9 @@
     // Kar fazı uyarısı: izoterm nokta rakımının üstünde mi altında mı, yöne göre mesaj
     function snowPhaseMessage(freezingM, elevM, tempC) {
       const d = freezingM - elevM;
-      if (d < 0) return `🌨️ Kar Yağışı Uyarısı: 0°C izotermi (${freezingM} m) nokta rakımının (${elevM} m) ${-d} m altında; yağış kar olarak düşmesi beklenir.`;
+      // İzoterm rakımın altındayken: yüzey donma eşiğindeyse kar, değilse sınır durumu (yağmur/sulu kar)
+      if (d < 0 && Number(tempC) <= 0.5) return `🌨️ Kar Yağışı Uyarısı: 0°C izotermi (${freezingM} m) nokta rakımının (${elevM} m) ${-d} m altında; yağış kar olarak düşmesi beklenir.`;
+      if (d < 0) return `🌧️ Sınır durumu: 0°C izotermi (${freezingM} m) nokta rakımının (${elevM} m) ${-d} m altında, ama yüzey +${tempC}°C; yağış yağmur ya da sulu kar olabilir.`;
       return `🌨️ Yağış Fazı Uyarısı: Sıcaklık ${tempC}°C olsa da 0°C izotermi (${freezingM} m) nokta rakımının (${elevM} m) yalnızca ${d} m üzerinde! Sulu kar / kar geçişi riski var.`;
     }
     // ==== PURE:END ====
@@ -236,4 +238,26 @@ function sahneSvg(key) {
     default:
       return svgSar(sahneKisi({ mont: "#64748b" }));
   }
+}
+
+// ---- Kar fazı (güçlü): yağış var/yakında, izoterm nokta rakımına yakın VE yüzey sıcaklığı donma eşiğinde ----
+// Eski kural yalnızca izoterm konumuna bakıyordu; yüzey +1°C iken "kar" diyordu.
+function strongSnowPhaseFlag(hasPrecip, freezingDiffM, tempC) {
+  return !!hasPrecip && freezingDiffM <= 100 && Number(tempC) <= 0.5;
+}
+
+// ---- Özet metni filtresi: hava ve konumla uyumsuz ifadeleri eler ----
+// Bölgesel ifadeler (Trakya, Palandöken, Erciyes, Sarıkamış, Erzurum, Kars, Kayseri, Ahır Dağı) konuma özgü, genel metinde yer almamalı; sert ifadeler ılık havada söylenmez;
+// kar ifadeleri kar kategorisi dışında kullanılmaz. Hepsi elenirse özgün liste döner (boş kalmasın).
+function filterAdviceMsgs(msgs, catKey, tempC) {
+  const t = Number(tempC);
+  const kabul = m => {
+    if (/Trakya|Palandöken|Erciyes|Sarıkamış|Erzurum|\bKars\b|Kayseri|Ahır Dağı/i.test(m)) return false;
+    if (catKey !== "snow" && /\bkar|lapa/i.test(m)) return false;
+    if (Number.isFinite(t) && t > 0 && /ayaz|jilet|dondurucu|buzluk|dondu|donuyor/i.test(m)) return false;
+    if (Number.isFinite(t) && t > -3 && /jilet|dondurucu/i.test(m)) return false;
+    return true;
+  };
+  const sonuc = msgs.filter(kabul);
+  return sonuc.length ? sonuc : msgs;
 }
