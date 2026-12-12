@@ -740,7 +740,7 @@
           { key: "ecmwf_ifs025", name: "ECMWF", tag: "Avrupa", color: "#a78bfa" },
           { key: "gfs_seamless", name: "GFS", tag: "ABD", color: "#fb923c" },
           { key: "icon_seamless", name: "ICON", tag: "Almanya", color: "#34d399" },
-          { key: "best_match", name: "Hibrit", tag: "Karma", color: "#38bdf8", cons: true }
+          { key: "best_match", name: "Karma", tag: "ICON ağırlıklı", color: "#38bdf8", cons: true }
         ];
 
         const models = defs.map(d => {
@@ -821,7 +821,8 @@
         const freezingDiffM = currentFreezingM - effectiveElevationM;
         const hasPrecipNowOrSoon = isRain(best.code) || isSnow(best.code) || best.prob24 >= 45 || best.prec24 >= 1.5;
         const snowPhaseRisk = hasPrecipNowOrSoon && freezingDiffM <= 300;
-        const strongSnowPhase = hasPrecipNowOrSoon && freezingDiffM <= 100;
+        // Yüzey sıcaklığı da donma eşiğinde olmalı (aksi halde çisenti/yağmur "kar" olarak gösterilmez)
+        const strongSnowPhase = strongSnowPhaseFlag(hasPrecipNowOrSoon, freezingDiffM, effectiveTemp);
 
         // Kar örtüsü derinliği (metre -> cm)
         const snowDepthCurM = Number(res.current.snow_depth_best_match ?? res.current.snow_depth ?? 0);
@@ -852,7 +853,7 @@
         state.lastBestCode = best.code;
 
         function applyCurrentAdvice() {
-          const allMsgs = DIALECT_DAYS.flatMap(pack => pack[state.lastCatKey]);
+          const allMsgs = filterAdviceMsgs(DIALECT_DAYS.flatMap(pack => pack[state.lastCatKey]), state.lastCatKey, state.lastConsTemp);
           let msg = allMsgs[Math.floor(Math.random() * allMsgs.length)];
           if (allMsgs.length > 1 && state.lastSummary && msg === state.lastSummary.advice) {
             msg = allMsgs[(allMsgs.indexOf(msg) + 1) % allMsgs.length];
@@ -864,7 +865,7 @@
         applyCurrentAdvice();
 
         document.getElementById("adviceIcon").textContent = rainOnSnowRisk ? "🌊" : strongSnowPhase ? "🌨️" : getWmoEmoji(best.code);
-        const snowNote = snowDepthCm > 0 ? ` • Kar örtüsü: ${snowDepthCm} cm` : "";
+        const snowNote = snowDepthCm > 0 ? ` • Model kar örtüsü (doğrulanmadı): ${snowDepthCm} cm` : "";
         const nearSummary = nearTermSummary(
           res.hourly.precipitation_best_match || res.hourly.precipitation || [],
           res.hourly.precipitation_probability_best_match || res.hourly.precipitation_probability || [],
@@ -876,12 +877,12 @@
         state.rainSoon = rainSoonHyst(localStorage.getItem("hava_rain_state") === "1", nearSummary, topluluk, 40, 25);
         localStorage.setItem("hava_rain_state", state.rainSoon ? "1" : "0");
         state.rainSoonText = `${describeNearTerm(nearSummary)}${toplulukTxt}`;
-        document.getElementById("nearTrackDetail").textContent = `Sonraki 2 saat: ${describeNearTerm(nearSummary)}${toplulukTxt} • 24s yağış ${best.prec24} mm (%${best.prob24}) • Rüzgar ${best.wind} km/s • 0°C seviyesi ${currentFreezingM} m${snowNote}.`;
+        document.getElementById("nearTrackDetail").textContent = `Sonraki 2 saat: ${describeNearTerm(nearSummary)}${toplulukTxt} • 24s yağış ${best.prec24} mm (%${best.prob24}) • Rüzgar ${best.wind} km/s • 0°C seviyesi ${currentFreezingM} m${snowNote}. Yağış olasılığı doğrulama aşamasında.`;
 
         const phaseStrip = document.getElementById("phaseAlertStrip");
         phaseStrip.classList.remove("show", "danger");
         if (rainOnSnowRisk) {
-          phaseStrip.textContent = `🌊 Kar Örtüsü Üzerine Yağmur (Rain-on-Snow) Uyarısı: Zeminde ~${snowDepthCm} cm kar örtüsü varken 0°C izotermi (${currentFreezingM} m) yükseliyor ve yağmur (${best.prec24} mm) bekleniyor. Hızlı kar erimesi, ani yüzeysel akış ve su baskını riski!`;
+          phaseStrip.textContent = `🌊 Kar Örtüsü Üzerine Yağmur (Rain-on-Snow) Uyarısı: Model tahminine göre zeminde ~${snowDepthCm} cm kar örtüsü varken 0°C izotermi (${currentFreezingM} m) yükseliyor ve yağmur (${best.prec24} mm) bekleniyor. Hızlı kar erimesi, ani yüzeysel akış ve su baskını riski!`;
           phaseStrip.classList.add("show", "danger");
         } else if (snowPhaseRisk && !isSnow(best.code)) {
           phaseStrip.textContent = snowPhaseMessage(currentFreezingM, effectiveElevationM, effectiveTemp);
@@ -920,7 +921,7 @@
           : { label: "Çok Uygun", cls: "badge-good", sub: "Açık hava keyfi" };
 
         const roadStatus = rainOnSnowRisk
-          ? { label: "Erime & Yüzey Akışı", cls: "badge-bad", sub: `Kar örtüsü (${snowDepthCm} cm) + yağmur` }
+          ? { label: "Erime & Yüzey Akışı", cls: "badge-bad", sub: `Model kar örtüsü ~${snowDepthCm} cm + yağmur` }
           : (effectiveTemp <= 1 || isSnow(best.code) || strongSnowPhase || visClass === "fog")
           ? { label: visClass === "fog" ? "Düşük Görüş / Sis" : "Buzlanma / Kar Riski", cls: "badge-bad", sub: `Görüş ${visKm ?? "—"} km • ${effectiveTemp}°` }
           : isRain(best.code) ? { label: "Islak Zemin", cls: "badge-warn", sub: "Takip mesafesini koru" }
@@ -1051,7 +1052,7 @@
         const spreadDew = +(effectiveTemp - dewVal).toFixed(1);
         document.getElementById("freezingLevelDesc").textContent = `0°C İzotermi: ${currentFreezingM} m (Rakım ${freezingDiffM >= 0 ? "+" : ""}${freezingDiffM} m)`;
         document.getElementById("frostRiskDesc").textContent = rainOnSnowRisk
-          ? `Kar örtüsü (${snowDepthCm} cm) erime riski!`
+          ? `Model kar örtüsü ~${snowDepthCm} cm (doğrulanmadı) • erime riski`
           : strongSnowPhase
           ? "Kar / sulu kar sınırı nokta rakımında!"
           : effectiveTemp <= 0 ? "Donma eşiği altında • Buzlanma aktif"
