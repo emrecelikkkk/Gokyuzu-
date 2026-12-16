@@ -261,3 +261,38 @@ function filterAdviceMsgs(msgs, catKey, tempC) {
   const sonuc = msgs.filter(kabul);
   return sonuc.length ? sonuc : msgs;
 }
+
+// ---- Yağış türü tutarlılığı ----
+// Model hava kodu (WMO) ile 2 saatlik yağış hızı çelişirse etiketi hıza göre düzeltir.
+// Eşikler pratik seçimdir (0,5 ve 2,5 mm/sa); kalibrasyon sonrası gözden geçirilmeli.
+//  - Çisenti kodu ama hız >= 0,5 mm/sa → Hafif Yağmur (61); >= 2,5 mm/sa → Orta Yağmur (63)
+//  - Yağmur kodu ama hız < 0,1 mm/sa → Hafif Çisenti (51)
+// Hız bilinmiyorsa (null) kod olduğu gibi kalır.
+function tutarliYagisKodu(code, mmPerHour) {
+  const c = Number(code);
+  const h = mmPerHour == null ? null : Number(mmPerHour);
+  if (h == null || !Number.isFinite(h)) return c;
+  const cisenti = [51, 53, 55, 56, 57];
+  const yagmur = [61, 63, 65];
+  if (cisenti.includes(c)) {
+    if (h >= 2.5) return 63;
+    if (h >= 0.5) return 61;
+    return c;
+  }
+  if (yagmur.includes(c) && h < 0.1) return 51;
+  return c;
+}
+
+// ---- Sonraki 2 saat: kısa, tek cümlelik özet ----
+// Ayrıntılar (mm, topluluk oranı) cümlenin sonunda kısa parantez/ek olarak gelir.
+function kisaYakinTakip(nearSummary, topluluk) {
+  if (!nearSummary) return "Sonraki 2 saat için veri yok";
+  let ana;
+  if (nearSummary.onset === 0) ana = "önümüzdeki saatlerde yağış olası";
+  else if (nearSummary.onset > 0) ana = `${nearSummary.onset} saat içinde yağış olası`;
+  else ana = "sonraki 2 saatte yağış beklenmiyor";
+  const mm = nearSummary.sum > 0 ? ` (~${nearSummary.sum} mm / 2 sa)` : "";
+  const top = topluluk == null ? "" : ` • topluluğun %${topluluk}'i yağış öngörüyor`;
+  const bas = ana.charAt(0).toUpperCase() + ana.slice(1);
+  return `${bas}${mm}${top}`;
+}
