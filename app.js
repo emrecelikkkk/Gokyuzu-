@@ -843,6 +843,17 @@
         const yagisHizi = nearSummary ? nearSummary.sum / nearSummary.hours : null;
         const heroKod = tutarliYagisKodu(best.code, yagisHizi);
 
+        // 12 saatlik şerit (hero ile aynı saatlik veriden)
+        const serit = saatlikSerit(res.hourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz));
+        document.getElementById("hourStrip").innerHTML = serit.map(x => `
+          <div class="hs-item">
+            <div class="hs-t">${escHtml(x.zaman)}</div>
+            <div class="hs-i" aria-hidden="true">${x.simge}</div>
+            <div class="hs-p">${x.yagisYuzde > 0 ? "%" + x.yagisYuzde : "&nbsp;"}</div>
+            <div class="hs-s">${Number.isFinite(x.sicaklik) ? x.sicaklik + "°" : "—"}</div>
+          </div>`).join("");
+        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit);
+
         // Hero & Özet
         document.getElementById("heroTemp").textContent = `${Math.round(effectiveTemp)}°`;
         document.getElementById("heroCond").textContent = `${getWmoEmoji(heroKod)} ${getWmoText(heroKod)}`;

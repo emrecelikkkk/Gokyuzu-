@@ -296,3 +296,67 @@ function kisaYakinTakip(nearSummary, topluluk) {
   const bas = ana.charAt(0).toUpperCase() + ana.slice(1);
   return `${bas}${mm}${top}`;
 }
+
+// ---- Saatlik şerit: simge, yağış olasılığı, sıcaklık (kendi simgelerimiz) ----
+// Simgeler Unicode emojidir; hiçbir dış tasarım veya görsel kullanılmaz.
+function saatSimgesi(code, isDay) {
+  const c = Number(code);
+  if (!Number.isFinite(c)) return "•";
+  if (c === 0 || c === 1) return isDay ? "☀️" : "🌙";
+  if (c === 2) return isDay ? "⛅" : "☁️";
+  if (c === 3) return "☁️";
+  if (c === 45 || c === 48) return "🌫️";
+  if ([71, 73, 75, 77, 85, 86].includes(c)) return "❄️";
+  if (c >= 95) return "⛈️";
+  if ([51, 53, 55, 56, 57].includes(c)) return "🌦️";
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return "🌧️";
+  return "☁️";
+}
+
+// Saat diliminde gündüz mü? (yaklaşık: 06:00–19:00 yerel)
+function gunduzMu(saat) {
+  return saat >= 6 && saat < 19;
+}
+
+// hourly nesnesinden başlangıç indeksinden itibaren `count` saatlik şerit üretir.
+// Eksik alanlar (örn. weather_code) güvenli varsayılanla doldurulur.
+function saatlikSerit(hourly, startIdx, count, tz, fmt) {
+  const h = hourly || {};
+  const pick = base => h[`${base}_best_match`] || h[base] || [];
+  const times = h.time || [];
+  const temps = pick("temperature_2m");
+  const probs = pick("precipitation_probability");
+  const precs = pick("precipitation");
+  const codes = pick("weather_code");
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    const i = startIdx + k;
+    if (i < 0 || i >= times.length) break;
+    const ms = times[i] * 1000;
+    const saat = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: tz || undefined }).format(new Date(ms)));
+    const code = codes[i];
+    out.push({
+      zaman: fmt ? fmt(ms) : String(saat).padStart(2, "0") + ":00",
+      simge: saatSimgesi(code, gunduzMu(saat)),
+      yagisYuzde: Math.round(Number(probs[i]) || 0),
+      sicaklik: Math.round(Number(temps[i])),
+      mm: Number(precs[i]) || 0,
+      kod: code == null ? null : Number(code),
+    });
+  }
+  return out;
+}
+
+// 12 saatlik tek cümlelik başlık (yalnızca şerit verisinden üretilir, uydurma yoktur)
+function onOnRiviBasligi(serit) {
+  if (!serit || !serit.length) return "Önümüzdeki saatler için veri yok";
+  const maxP = Math.max(...serit.map(s => s.yagisYuzde));
+  const toplamMm = serit.reduce((a, s) => a + s.mm, 0);
+  const minT = Math.min(...serit.map(s => s.sicaklik));
+  const karVar = serit.some(s => s.kod != null && [71, 73, 75, 77, 85, 86].includes(s.kod));
+  const yagisVar = maxP >= 40 || toplamMm >= 0.5;
+  let cumle;
+  if (!yagisVar) cumle = "Önümüzdeki 12 saatte yağış beklenmiyor";
+  else cumle = `Önümüzdeki 12 saatte ${karVar ? "kar" : "yağış"} olası (en yüksek %${maxP})`;
+  return `${cumle}, en düşük ${minT}°C`;
+}
