@@ -853,6 +853,7 @@
             <div class="hs-s">${Number.isFinite(x.sicaklik) ? x.sicaklik + "°" : "—"}</div>
           </div>`).join("");
         document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit);
+        document.getElementById("stripNote").textContent = `Yağış %, modelin olasılık tahminidir ve doğrulama aşamasındadır. Bugün toplam yağış: ${best.prec24} mm.`;
 
         // Hero & Özet
         document.getElementById("heroTemp").textContent = `${Math.round(effectiveTemp)}°`;
@@ -892,7 +893,7 @@
         state.rainSoon = rainSoonHyst(localStorage.getItem("hava_rain_state") === "1", nearSummary, topluluk, 40, 25);
         localStorage.setItem("hava_rain_state", state.rainSoon ? "1" : "0");
         state.rainSoonText = `${describeNearTerm(nearSummary)}${toplulukTxt}`;
-        document.getElementById("nearTrackDetail").textContent = `${kisaYakinTakip(nearSummary, topluluk)} • 24s yağış ${best.prec24} mm (%${best.prob24}) • Rüzgar ${best.wind} km/s • 0°C seviyesi ${currentFreezingM} m${snowNote}. Yağış olasılığı doğrulama aşamasında.`;
+        document.getElementById("nearTrackDetail").textContent = kisaYakinTakip(nearSummary, topluluk);
 
         const phaseStrip = document.getElementById("phaseAlertStrip");
         phaseStrip.classList.remove("show", "danger");
@@ -1162,9 +1163,6 @@
         const idx = Math.min(times.length - 1, startIdx + k * 2);
         pts.push({ idx, hour: fmtTime(times[idx] * 1000, state.tz), temp: Number(bestArr[idx]) + L, prob: probs[idx] ?? 0 });
       }
-
-      document.getElementById("curveTopLabels").innerHTML = pts.map(p => `<div>${escHtml(p.hour)}<b>${Math.round(p.temp)}°</b></div>`).join("");
-      document.getElementById("curveBottomLabels").innerHTML = pts.map(p => `<div>💧 %${Math.round(p.prob)}</div>`).join("");
 
       // Topluluk üyeleri: her üye için 12 örnek nokta (aynı saat aralığı)
       const members = (opts.members || [])

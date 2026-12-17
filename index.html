@@ -93,7 +93,7 @@
       <div class="card-title">⏱ ÖNÜMÜZDEKİ 12 SAAT</div>
       <div class="strip-head" id="stripHeadline">Veriler hazırlanıyor...</div>
       <div class="hour-strip" id="hourStrip" aria-label="12 saatlik tahmin"></div>
-      <div class="strip-note">Yağış %, modelin olasılık tahminidir ve doğrulama aşamasındadır.</div>
+      <div class="strip-note" id="stripNote"></div>
     </section>
 
     <!-- 4. SAATLİK SICAKLIK SPAGHETTİ EĞRİSİ & YAĞIŞ İHTİMALİ -->
@@ -107,9 +107,8 @@
       </div>
       <div class="curve-scroll">
         <div class="curve-inner">
-          <div class="curve-hours-top" id="curveTopLabels"></div>
           <svg id="tempCurveSvg" viewBox="0 0 760 84" width="100%" height="84" preserveAspectRatio="none"></svg>
-          <div class="curve-hours-bottom" id="curveBottomLabels"></div>
+          <div class="curve-note">Çizgi: ana tahmin (Karma). Gölgeli alan: modeller arasındaki belirsizlik (ECMWF topluluk üyeleri).</div>
         </div>
       </div>
     </section>

@@ -579,3 +579,5 @@ body[data-theme="snow"] .hero-temp { text-shadow: 0 2px 14px rgba(186, 230, 253,
 .hs-p { font-size: 0.7rem; color: #7dd3fc; font-weight: 700; min-height: 1em; }
 .hs-s { font-size: 0.95rem; font-weight: 700; color: #f8fafc; }
 .strip-note { font-size: 0.68rem; color: var(--text-muted); margin-top: 4px; }
+
+.curve-note { font-size: 0.7rem; color: var(--text-muted); margin-top: 6px; }
