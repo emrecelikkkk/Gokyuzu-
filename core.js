@@ -320,7 +320,7 @@ function gunduzMu(saat) {
 
 // hourly nesnesinden başlangıç indeksinden itibaren `count` saatlik şerit üretir.
 // Eksik alanlar (örn. weather_code) güvenli varsayılanla doldurulur.
-function saatlikSerit(hourly, startIdx, count, tz, fmt) {
+function saatlikSerit(hourly, startIdx, count, tz, fmt, isDayFn) {
   const h = hourly || {};
   const pick = base => h[`${base}_best_match`] || h[base] || [];
   const times = h.time || [];
@@ -337,7 +337,7 @@ function saatlikSerit(hourly, startIdx, count, tz, fmt) {
     const code = codes[i];
     out.push({
       zaman: fmt ? fmt(ms) : String(saat).padStart(2, "0") + ":00",
-      simge: saatSimgesi(code, gunduzMu(saat)),
+      simge: saatSimgesi(code, typeof isDayFn === "function" ? isDayFn(ms) : gunduzMu(saat)),
       yagisYuzde: Math.round(Number(probs[i]) || 0),
       sicaklik: Math.round(Number(temps[i])),
       mm: Number(precs[i]) || 0,
@@ -360,3 +360,5 @@ function onOnRiviBasligi(serit) {
   else cumle = `Önümüzdeki 12 saatte ${karVar ? "kar" : "yağış"} olası (en yüksek %${maxP})`;
   return `${cumle}, en düşük ${minT}°C`;
 }
+
+// ---- Gece/gündüz simgesi: gerçek güneş doğuş/batışına bağlı ---
