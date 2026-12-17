@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Çoklu Model Hava &amp; Radar Analizi</title>
+  <meta name="theme-color" content="#0b1628" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="skyCanvas"></canvas>
+  <div id="weatherFx" aria-hidden="true"></div>
+
+  <div class="push-toast" id="pushToast">
+    <div class="push-toast-head">
+      <div class="push-toast-app">🔔 HAVA &amp; RADAR TAKİP • ŞİMDİ</div>
+      <button class="push-toast-close" id="pushToastClose">✕</button>
+    </div>
+    <div class="push-toast-title" id="pushToastTitle">Bildirim</div>
+    <div class="push-toast-body" id="pushToastBody">Detay</div>
+    <div class="push-toast-status" id="pushToastStatus">Sistem durumu</div>
+  </div>
+
+  <div class="container">
+    <!-- Bağlantı / API Hata Şeridi -->
+    <div class="net-error-banner" id="netErrorBanner">
+      <span id="netErrorText">⚠️ Hava verileri alınamadı. Bağlantınızı kontrol edin.</span>
+      <button class="btn" id="retryWeatherBtn" style="flex-shrink:0;">🔄 Tekrar Dene</button>
+    </div>
+
+    <!-- 1. Üst Çubuk & Kayıtlı Noktalar -->
+    <header class="top-bar">
+      <div class="top-row">
+        <div class="loc-pill">
+          <span>📍 <span id="locationTitle">Kahramanmaraş</span></span>
+          <span class="loc-sub" id="locationMeta">37.59°K, 36.94°D</span>
+        </div>
+        <div class="top-actions">
+          <div class="search-box" id="searchBox">
+            <input type="text" id="cityInput" placeholder="İl / ilçe ara..." autocomplete="off" />
+            <div class="search-results" id="searchResults"></div>
+          </div>
+          <button class="btn btn-primary" id="gpsBtn">Konumum</button>
+          <button class="btn" id="savePinBtn" title="Bu noktayı favorilere ekle">⭐ Kaydet</button>
+          <button class="btn" id="notifToggleBtn">🔔 Yağış Uyarısı</button>
+          <button class="btn" id="testNotifBtn">📲 Test</button>
+        </div>
+      </div>
+
+      <div class="saved-pins-bar" id="savedPinsBar"></div>
+    </header>
+
+    <!-- 2. Merkez Hero -->
+    <section class="hero-center">
+      <div class="hero-scene" id="heroScene" aria-hidden="true"></div>
+      <div class="hero-temp" id="heroTemp">--°</div>
+      <div class="hero-cond" id="heroCond">☁️ Yükleniyor...</div>
+      <div class="hero-sub" id="heroSub">Hissedilen --° • Y: --° D: --°</div>
+      <div class="hybrid-pill">
+        <span>Karma: <b id="hybridTempVal">--°</b></span>
+        <span>•</span>
+        <span class="tutarlilik" id="hybridConsistencyText" title="Üç modelin sıcaklık, yağış, rüzgâr ve zamanlama farklarından hesaplanan sezgisel uyum indeksi (kalibre değildir)">Uyum İndeksi (sezgisel) --%</span>
+        <span>•</span>
+        <span id="heroFreezingPill" style="color:#93c5fd;">0°C İzotermi: -- m</span>
+      </div>
+      <div class="lapse-pill" id="lapsePill">⛰️ Yükseklik Düzeltmesi: --°</div>
+    </section>
+
+    <!-- 3. Günlük Hava Özeti & 2 Saatlik Yakın Takip -->
+    <section class="advice-card">
+      <div class="advice-icon-box" id="adviceIcon">❄️</div>
+      <div class="advice-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <div class="advice-kicker">GÜNLÜK HAVA ÖZETİ &amp; SONRAKİ 2 SAAT</div>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <button id="shuffleAdviceBtn" type="button" aria-label="Yeni tavsiye getir" title="Yeni söz getir / şive değiştir" style="background:rgba(255,255,255,0.07);border:1px solid rgba(148,187,233,0.22);color:#e2e8f0;font-size:0.68rem;font-weight:600;padding:2px 8px;border-radius:999px;cursor:pointer;">🎲 Değiştir</button>
+          </div>
+        </div>
+        <div class="advice-main-text" id="dailyAdviceMain">Analiz hazırlanıyor...</div>
+        <div class="advice-near-text" id="nearTrackDetail">Sonraki 2 saatlik yağış durumu hesaplanıyor...</div>
+        <div class="phase-alert-strip" id="phaseAlertStrip"></div>
+      </div>
+    </section>
+
+    <!-- 3b. 12 SAATLİK ŞERİT: simge, yağış olasılığı, sıcaklık -->
+    <section class="card hour-card">
+      <div class="card-title">⏱ ÖNÜMÜZDEKİ 12 SAAT</div>
+      <div class="strip-head" id="stripHeadline">Veriler hazırlanıyor...</div>
+      <div class="hour-strip" id="hourStrip" aria-label="12 saatlik tahmin"></div>
+      <div class="strip-note" id="stripNote"></div>
+    </section>
+
+    <!-- 4. SAATLİK SICAKLIK SPAGHETTİ EĞRİSİ & YAĞIŞ İHTİMALİ -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">📈 SICAKLIK TOPLULUK EĞRİSİ (SPAGHETTİ)</div>
+        <div class="spaghetti-legend">
+          <span class="leg-item"><span class="leg-line" style="background:#38bdf8;"></span>Karma (ana)</span>
+          <span class="leg-item"><span class="leg-line" style="background:#94a3b8;opacity:0.5;"></span>ECMWF ENS üyeleri</span>
+        </div>
+      </div>
+      <div class="curve-scroll">
+        <div class="curve-inner">
+          <svg id="tempCurveSvg" viewBox="0 0 760 84" width="100%" height="84" preserveAspectRatio="none"></svg>
+          <div class="curve-note">Çizgi: ana tahmin (Karma). Gölgeli alan: modeller arasındaki belirsizlik (ECMWF topluluk üyeleri).</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. GÜNLÜK YAŞAM, DIŞARI PLANI & ATMOSFERİK RİSKLER -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">🌤️ GÜNLÜK YAŞAM, DIŞARI PLANI &amp; ATMOSFERİK DURUM</div>
+        <div class="loc-sub">Anlık ve 24s tepe değerler</div>
+      </div>
+      <div class="lifestyle-grid" id="lifestyleGrid"></div>
+      <div class="atmos-extra-grid" id="atmosExtraGrid"></div>
+    </section>
+
+    <!-- 6. 2x2 ATMOSFERİK KADRANLAR -->
+    <section class="dials-grid">
+      <!-- Rüzgar Akış Vektörü -->
+      <div class="dial-card">
+        <div class="dial-head">
+          <span>🌬️ RÜZGAR AKIŞ VEKTÖRÜ</span>
+          <span id="windDirText" style="color:var(--accent);">—</span>
+        </div>
+        <div class="dial-body">
+          <div>
+            <div class="dial-big" id="windSpeedBig">-- <span style="font-size:0.85rem;font-weight:500;">km/s</span></div>
+            <div class="dial-desc" id="windGustDesc">Hamle: -- km/s</div>
+            <div class="dial-sub-meta" id="windFlowMeta">Akış yönü hesaplanıyor...</div>
+          </div>
+          <svg width="72" height="72" viewBox="0 0 72 72">
+            <circle cx="36" cy="36" r="31" fill="rgba(9,17,32,0.7)" stroke="rgba(148,187,233,0.28)" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <text x="36" y="11" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">K</text>
+            <text x="36" y="67" text-anchor="middle" fill="#94a3b8" font-size="8">G</text>
+            <text x="8" y="39" text-anchor="middle" fill="#94a3b8" font-size="8">B</text>
+            <text x="64" y="39" text-anchor="middle" fill="#94a3b8" font-size="8">D</text>
+            <g id="compassNeedle" transform="rotate(0 36 36)">
+              <circle cx="36" cy="56" r="3" fill="#94a3b8"/>
+              <line x1="36" y1="54" x2="36" y2="18" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
+              <polygon points="36,11 30.5,22 41.5,22" fill="#38bdf8"/>
+              <circle cx="36" cy="36" r="3" fill="#f8fafc"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Deniz Seviyesi Basıncı (MSL) & 3 Saatlik Eğilim -->
+      <div class="dial-card">
+        <div class="dial-head">
+          <span>⏲️ DENİZ SEVİYESİ BASINCI (MSL)</span>
+          <span id="pressureTrendText" style="color:#4ade80;">Dengeli</span>
+        </div>
+        <div class="dial-body">
+          <div>
+            <div class="dial-big" id="pressureBig">---- <span style="font-size:0.85rem;font-weight:500;">hPa</span></div>
+            <div class="dial-desc" id="pressureDeltaDesc">ΔP: -- hPa/3s</div>
+            <div class="dial-sub-meta" id="pressureSurfaceDesc">Yüzey: --- hPa • --- m</div>
+          </div>
+          <svg width="78" height="58" viewBox="0 0 78 58">
+            <path d="M 10 48 A 29 29 0 1 1 68 48" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="6" stroke-linecap="round"/>
+            <path d="M 10 48 A 29 29 0 1 1 68 48" fill="none" stroke="url(#pGrad)" stroke-width="6" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="pGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="50%" stop-color="#22c55e"/>
+                <stop offset="100%" stop-color="#f59e0b"/>
+              </linearGradient>
+            </defs>
+            <g id="pressureNeedle" transform="rotate(0 39 48)">
+              <line x1="39" y1="48" x2="39" y2="21" stroke="#f8fafc" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="39" cy="48" r="4" fill="#38bdf8"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Gün Işığı & Güneş Yayı -->
+      <div class="dial-card">
+        <div class="dial-head">
+          <span>🌅 GÜN IŞIĞI &amp; GÜNEŞ YAYI</span>
+          <span id="daylightDurText" style="color:#fbbf24;">—</span>
+        </div>
+        <div class="dial-body">
+          <div>
+            <div class="dial-desc" style="font-size:0.82rem;">Doğuş: <b id="sunriseVal" style="color:#f8fafc;">--:--</b></div>
+            <div class="dial-desc" style="font-size:0.82rem;margin-top:4px;">Batış: <b id="sunsetVal" style="color:#f8fafc;">--:--</b></div>
+          </div>
+          <svg width="96" height="54" viewBox="0 0 96 54">
+            <line x1="6" y1="44" x2="90" y2="44" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
+            <path d="M 12 44 Q 48 4 84 44" fill="none" stroke="rgba(251,191,36,0.35)" stroke-width="2" stroke-dasharray="3 3"/>
+            <circle id="sunDot" cx="48" cy="24" r="5.5" fill="#fbbf24" stroke="#fef08a" stroke-width="2"/>
+            <text id="nightMoonText" x="48" y="29" text-anchor="middle" font-size="14" style="display:none;">🌙</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Çiy Noktası, 0°C İzotermi & Kar Örtüsü -->
+      <div class="dial-card">
+        <div class="dial-head">
+          <span>❄️ ÇİY NOKTASI &amp; 0°C İZOTERMİ</span>
+          <span id="humidityBadge" style="color:var(--accent);">Nem --%</span>
+        </div>
+        <div class="dial-body">
+          <div>
+            <div class="dial-big" id="dewPointBig">--°</div>
+            <div class="dial-desc" id="freezingLevelDesc">0°C İzotermi: -- m</div>
+            <div class="dial-sub-meta" id="frostRiskDesc">Don / sis / kar örtüsü kontrolü</div>
+          </div>
+          <div style="font-size:1.9rem;" id="frostEmoji">🧊</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Konsensüs & Çoklu Model Matrisi -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">🧭 KONSENSÜS &amp; ÇOKLU MODEL MATRİSİ</div>
+        <div class="loc-sub" id="consensusScoreLine">Uyum Skoru --%</div>
+      </div>
+      <div class="meter-track"><div class="meter-fill" id="agreementBar" style="width:0%;background:var(--good);"></div></div>
+      <div class="dial-desc" id="reliableSummaryText" style="margin-bottom:10px;">Modeller karşılaştırılıyor...</div>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="modelsPane">🌐 Modeller (4)</button>
+        <button class="tab-btn" data-tab="dailyPane">📅 3 Gün</button>
+        <button class="tab-btn" data-tab="scanPane">📡 Çevre (~35 km)</button>
+      </div>
+
+      <div class="tab-pane active" id="modelsPane">
+        <div class="models-compact-list" id="modelsGrid"></div>
+      </div>
+      <div class="tab-pane" id="dailyPane">
+        <div class="daily-list" id="dailyList"></div>
+      </div>
+      <div class="tab-pane" id="scanPane">
+        <div class="scan-grid" id="scanGrid"></div>
+      </div>
+    </section>
+
+    <!-- 8. Canlı Yağış Radarı & Uydu Takibi -->
+    <section class="card">
+      <div class="card-header" style="margin-bottom:4px;">
+        <div class="card-title">🌧️ CANLI YAĞIŞ RADARI &amp; 15/40 KM HALKALAR</div>
+      </div>
+      <div class="radar-mode-row">
+        <div style="display:flex;gap:6px;">
+          <button class="radar-mode-btn active" id="modeRadarBtn">🌧️ Yağış Radarı</button>
+          <button class="radar-mode-btn" id="modeSatBtn">🛰️ Uydu (IR)</button>
+        </div>
+        <button class="btn" id="radarPlayBtn">⏯ Oynat</button>
+      </div>
+      <div class="map-wrapper">
+        <div class="map-overlay-top">
+          <div class="ring-legend">İç: 15 km • Dış: 40 km</div>
+          <button class="return-loc-btn" id="returnCenterBtn">🎯 Konumuma Dön</button>
+        </div>
+        <div class="map-overlay-bottom">
+          <div class="radar-time-badge" id="radarTimeBadge">🕒 Radar yükleniyor...</div>
+          <div class="radar-legend-bar" title="Renk ölçeği: açık = hafif, koyu/kırmızı = şiddetli yağış"><span>Hafif</span><i></i><span>Şiddetli</span></div>
+        </div>
+        <div id="radarMap"></div>
+      </div>
+    </section>
+
+    <!-- Nötr Teknik Alt Bilgi -->
+    <footer class="app-footer">
+      <strong>Çoklu Model Hava &amp; Radar Analizi</strong> • ECMWF · GFS · ICON · Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> • Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a><br />
+      Bu uygulama resmi değildir. Resmi uyarılar için <a href="https://www.mgm.gov.tr/" target="_blank" rel="noopener">MGM</a>'yi kontrol edin.
+          <div class="copyright">© 2026 emrecelikkk · Tüm hakları saklıdır. Bu uygulamanın kodu, tasarımı, animasyonları ve özgün içeriği sahibine aittir; izinsiz kopyalanamaz, çoğaltılamaz veya dağıtılamaz.</div>
+    </footer>
+  </div>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
