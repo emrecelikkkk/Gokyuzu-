@@ -279,7 +279,38 @@
     </footer>
   </div>
 
+  <script>
+    // Tanı: yükleme sırasındaki hatalar sessizce kaybolmasın, ekranda görünsün
+    (function () {
+      function goster(mesaj) {
+        var b = document.getElementById("netErrorBanner");
+        var t = document.getElementById("netErrorText");
+        if (t) t.textContent = "⚠️ " + mesaj;
+        if (b) b.classList.add("show");
+      }
+      window.addEventListener("error", function (e) {
+        goster("Hata: " + (e.message || "bilinmeyen") + " (" + String(e.filename || "").split("/").pop() + ":" + (e.lineno || "?") + ")");
+      });
+      window.addEventListener("unhandledrejection", function (e) {
+        goster("İşlem hatası: " + ((e.reason && e.reason.message) || e.reason));
+      });
+    })();
+  </script>
   <script src="core.js"></script>
   <script src="app.js"></script>
+  <script>
+    // Sürüm kontrolü: core.js eski kalmışsa hangi fonksiyonun eksik olduğunu gösterir
+    (function () {
+      var gerekli = ["tutarliYagisKodu", "kisaYakinTakip", "onOnRiviBasligi", "saatlikSerit", "mmEtiket",
+                     "filterAdviceMsgs", "sunTimesUTC", "themeFor", "sahneSvg", "visibilityClass"];
+      var eksik = gerekli.filter(function (f) { return typeof window[f] !== "function"; });
+      if (eksik.length) {
+        var b = document.getElementById("netErrorBanner");
+        var t = document.getElementById("netErrorText");
+        if (t) t.textContent = "⚠️ core.js eski sürüm: eksik fonksiyonlar → " + eksik.join(", ") + ". Lütfen core.js dosyasını yükleyin.";
+        if (b) b.classList.add("show");
+      }
+    })();
+  </script>
 </body>
 </html>
