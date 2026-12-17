@@ -1132,7 +1132,7 @@
       } catch (err) {
         if (err && err.name === "AbortError") return;
         document.getElementById("locationMeta").textContent = `${lat.toFixed(2)}°K, ${lon.toFixed(2)}°D · bağlantı bekleniyor`;
-        document.getElementById("netErrorText").textContent = "⚠️ Hava verileri alınamadı. İnternet bağlantısını kontrol edip tekrar deneyin.";
+        document.getElementById("netErrorText").textContent = `⚠️ Hava verileri alınamadı. İnternet bağlantısını kontrol edip tekrar deneyin. (${(err && err.message) || "bilinmeyen hata"})`;
         errBanner.classList.add("show");
       }
     }
