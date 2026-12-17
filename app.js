@@ -934,7 +934,7 @@
           ? { label: "Su Birikintisi / Çamur", cls: "badge-bad", sub: `Kar erimesi + ${best.prec24} mm yağış` }
           : (isRain(best.code) || isSnow(best.code) || snowPhaseRisk)
           ? { label: "Şemsiye / Tedbir", cls: "badge-warn", sub: `Yağış %${best.prob24}` }
-          : windVal >= 35 ? { label: "Rüzgarlı", cls: "badge-warn", sub: `${windVal} km/s rüzgar` }
+          : windVal >= 35 ? { label: "Rüzgarlı", cls: "badge-warn", sub: `${windVal} km/sa rüzgar` }
           : { label: "Çok Uygun", cls: "badge-good", sub: "Açık hava keyfi" };
 
         const roadStatus = rainOnSnowRisk
@@ -998,9 +998,9 @@
         const wDir = Math.round(res.current.wind_direction_10m_best_match ?? res.current.wind_direction_10m ?? 0);
         const flowDir = (wDir + 180) % 360;
         document.getElementById("windDirText").textContent = `${degToCompass(wDir)} (${wDir}°) yönünden`;
-        document.getElementById("windSpeedBig").innerHTML = `${windVal} <span style="font-size:0.85rem;font-weight:500;">km/s</span>`;
-        document.getElementById("windGustDesc").textContent = `Maks. Hamle: ${gustVal} km/s`;
-        // Sakin havada (0 km/s) yön anlamsız: ok gizlenir, metin "sakin" olarak gösterilir
+        document.getElementById("windSpeedBig").innerHTML = `${windVal} <span style="font-size:0.85rem;font-weight:500;">km/sa</span>`;
+        document.getElementById("windGustDesc").textContent = `Maks. Hamle: ${gustVal} km/sa`;
+        // Sakin havada (0 km/sa) yön anlamsız: ok gizlenir, metin "sakin" olarak gösterilir
         const sakin = Number(windVal) === 0;
         document.getElementById("windFlowMeta").textContent = sakin
           ? "Sakin: rüzgâr yönü anlamlı değil"
@@ -1094,7 +1094,7 @@
             <div class="m-temp-cell">${m.temp}°C</div>
             <div class="m-cond-cell">${getWmoText(m.code)} · ${m.min24}°/${m.max24}°</div>
             <div class="m-rain-cell">💧 ${m.prec24} mm (%${m.prob24})</div>
-            <div class="m-meta-cell">💨 <b>${m.wind}</b> km/s · ${m.pressMsl} hPa</div>
+            <div class="m-meta-cell">💨 <b>${m.wind}</b> km/sa · ${m.pressMsl} hPa</div>
           </div>
         `).join("");
 
