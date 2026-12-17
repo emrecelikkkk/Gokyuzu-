@@ -555,4 +555,36 @@
 #weatherFx .star { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #e2e8f0; animation: twinkle ease-in-out infinite; }
 @keyframes fallSnow { to { transform: translate(24px, 110vh); } }
 @keyframes fallRain { to { transform: translateY(110vh); } }
-@keyframes twinkle { 0%, 100% { 
+@keyframes twinkle { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+body[data-theme="snow"] .hero-temp { text-shadow: 0 2px 14px rgba(186, 230, 253, 0.25); }
+
+.copyright {
+  margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06);
+  font-size: 0.68rem; color: var(--text-muted); text-align: center; line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) { #weatherFx { display: none; } }
+
+/* Hava sahnesi (özgün SVG çizimleri) */
+.hero-scene { width: 180px; height: 144px; margin: 0 auto -6px; }
+.hero-scene:empty { display: none; }
+.hero-scene svg { width: 100%; height: 100%; display: block; }
+
+/* 12 saatlik şerit (özgün stil) */
+.hour-card { padding-bottom: 10px; }
+.strip-head { font-size: 0.95rem; font-weight: 600; margin: 4px 0 8px; color: #f1f5f9; }
+.hour-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: thin; }
+.hs-item { min-width: 56px; flex: 0 0 auto; text-align: center; background: rgba(9, 17, 32, 0.45); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 8px 4px; }
+.hs-t { font-size: 0.72rem; color: var(--text-muted); }
+.hs-i { font-size: 1.35rem; line-height: 1.6; }
+.hs-p { font-size: 0.7rem; color: #7dd3fc; font-weight: 700; min-height: 1em; }
+.hs-s { font-size: 0.95rem; font-weight: 700; color: #f8fafc; }
+.strip-note { font-size: 0.68rem; color: var(--text-muted); margin-top: 4px; }
+
+.curve-note { font-size: 0.7rem; color: var(--text-muted); margin-top: 6px; }
+
+/* Yağış miktarı satırı (şerit) ve mobilde daha sıkı atmosfer kartları */
+.hs-m { font-size: 0.64rem; color: #bae6fd; min-height: 1em; }
+@media (max-width: 560px) {
+  .dial-card { padding: 10px 12px; }
+  .dials-grid { gap: 8px; }
+}

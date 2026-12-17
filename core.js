@@ -361,4 +361,21 @@ function onOnRiviBasligi(serit) {
   return `${cumle}, en düşük ${minT}°C`;
 }
 
-// ---- Gece/gündüz simgesi: gerçek güneş doğuş/batışına bağlı ---
+// ---- Gece/gündüz simgesi: gerçek güneş doğuş/batışına bağlı ----
+// isDay: true (gündüz) | false (gece) | null/undefined (bilinmiyor → gündüz varsayılır)
+// Güneş/gece farkı yalnızca açık hava simgelerinde (0, 1, 2) önemlidir; diğer kodlar aynı kalır.
+function heroSimgesi(code, isDay, varsayilan) {
+  const c = Number(code);
+  const gunduz = isDay == null ? true : !!isDay;
+  if (c === 0 || c === 1) return gunduz ? "☀️" : "🌙";
+  if (c === 2) return gunduz ? "⛅" : "☁️";
+  return varsayilan;
+}
+
+// ---- Yağış miktarı etiketi (mm), Türkçe ondalık virgül ----
+// < 0,05 mm: boş (yağış yok sayılır). Örnek: 0.4 -> "0,4 mm"
+function mmEtiket(mm) {
+  const v = Number(mm);
+  if (!Number.isFinite(v) || v < 0.05) return "";
+  return `${v.toFixed(1).replace(".", ",")} mm`;
+}
