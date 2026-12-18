@@ -379,3 +379,16 @@ function mmEtiket(mm) {
   if (!Number.isFinite(v) || v < 0.05) return "";
   return `${v.toFixed(1).replace(".", ",")} mm`;
 }
+
+// ---- Rüzgâr hamlesi kalibrasyonu ----
+// Karma (ICON ağırlıklı) hamle tahmini, 16 Kasım–16 Aralık ERA5 referansıyla ayarlandı:
+// faktör = ERA5 ortalama hamlesi / ICON ortalama hamlesi = 17,71 / 10,31 ≈ 1,72.
+// Sınırlar: tek ay, konum bilinmiyor, ERA5 bir yeniden analiz (istasyon değil). Doğrulama sürüyor.
+// Ortalama rüzgâr bu faktörle kalibre EDİLMEZ (karşılaştırılacak gerçek ortalama rüzgâr verisi yok).
+const HAMLE_FAKTORU_KARMA = 1.72;
+function hamleKalibre(hamle, faktor) {
+  const f = Number.isFinite(Number(faktor)) ? Number(faktor) : HAMLE_FAKTORU_KARMA;
+  const v = Number(hamle);
+  if (hamle == null || !Number.isFinite(v)) return null;
+  return Math.round(v * f);
+}

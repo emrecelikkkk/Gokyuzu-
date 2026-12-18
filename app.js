@@ -911,7 +911,8 @@
 
         // CAPE ve Görüş Mesafesi + Günlük Yaşam Kartları
         const windVal = best.wind;
-        const gustVal = Math.round(res.current.wind_gusts_best_match ?? res.current.wind_gusts_10m ?? windVal * 1.4);
+        // Hamle: Karma (ICON ağırlıklı) için ERA5 ile kalibre edilmiş değer (bkz. core.js)
+        const gustVal = hamleKalibre(res.current.wind_gusts_best_match ?? res.current.wind_gusts_10m ?? windVal * 1.4) ?? windVal;
         const humidVal = Math.round(res.current.relative_humidity_2m_best_match ?? res.current.relative_humidity_2m ?? 60);
         const dewVal = +Number(res.current.dew_point_2m_best_match ?? res.current.dew_point_2m ?? (consTemp - 4)).toFixed(1);
 
@@ -999,7 +1000,7 @@
         const flowDir = (wDir + 180) % 360;
         document.getElementById("windDirText").textContent = `${degToCompass(wDir)} (${wDir}°) yönünden`;
         document.getElementById("windSpeedBig").innerHTML = `${windVal} <span style="font-size:0.85rem;font-weight:500;">km/sa</span>`;
-        document.getElementById("windGustDesc").textContent = `Maks. Hamle: ${gustVal} km/sa`;
+        document.getElementById("windGustDesc").textContent = `Maks. Hamle (kalibre): ${gustVal} km/sa`;
         // Sakin havada (0 km/sa) yön anlamsız: ok gizlenir, metin "sakin" olarak gösterilir
         const sakin = Number(windVal) === 0;
         document.getElementById("windFlowMeta").textContent = sakin
