@@ -687,7 +687,7 @@
       // snow_depth parametresi eklendi (Rain-on-Snow / Kar Örtüsü Üzerine Yağmur analizi için)
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
         `&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,is_day,weather_code,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,visibility,snow_depth` +
-        `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,pressure_msl,freezing_level_height,cape,visibility,snow_depth` +
+        `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,pressure_msl,freezing_level_height,cape,visibility,snow_depth,wind_speed_10m` +
         `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,sunrise,sunset` +
         `&models=ecmwf_ifs025,gfs_seamless,icon_seamless,best_match&forecast_days=10&timezone=auto&timeformat=unixtime`;
 
@@ -851,6 +851,7 @@
             <div class="hs-i" aria-hidden="true">${x.simge}</div>
             <div class="hs-p">${x.yagisYuzde > 0 ? "%" + x.yagisYuzde : "&nbsp;"}</div>
             <div class="hs-m">${mmEtiket(x.mm) || "&nbsp;"}</div>
+            <div class="hs-r">${x.ruzgar == null ? "—" : "💨 " + x.ruzgar + " km/sa"}</div>
             <div class="hs-s">${Number.isFinite(x.sicaklik) ? x.sicaklik + "°" : "—"}</div>
           </div>`).join("");
         document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit);

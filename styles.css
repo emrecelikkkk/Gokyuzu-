@@ -588,3 +588,5 @@ body[data-theme="snow"] .hero-temp { text-shadow: 0 2px 14px rgba(186, 230, 253,
   .dial-card { padding: 10px 12px; }
   .dials-grid { gap: 8px; }
 }
+
+.hs-r { font-size: 0.62rem; color: var(--text-muted); min-height: 1em; }

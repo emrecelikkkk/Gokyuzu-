@@ -328,6 +328,7 @@ function saatlikSerit(hourly, startIdx, count, tz, fmt, isDayFn) {
   const probs = pick("precipitation_probability");
   const precs = pick("precipitation");
   const codes = pick("weather_code");
+  const winds = pick("wind_speed_10m");
   const out = [];
   for (let k = 0; k < count; k++) {
     const i = startIdx + k;
@@ -341,6 +342,7 @@ function saatlikSerit(hourly, startIdx, count, tz, fmt, isDayFn) {
       yagisYuzde: Math.round(Number(probs[i]) || 0),
       sicaklik: Math.round(Number(temps[i])),
       mm: Number(precs[i]) || 0,
+      ruzgar: winds[i] == null || !Number.isFinite(Number(winds[i])) ? null : Math.round(Number(winds[i])),
       kod: code == null ? null : Number(code),
     });
   }
