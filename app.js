@@ -26,7 +26,8 @@
       name: initialLoc.name,
       lat: initialLoc.lat,
       lon: initialLoc.lon,
-      gpsAltitude: initialLoc.altitude ?? null,
+      gpsAltitude: null,
+      gpsAltitudeAcc: null,
       homeLoc: lastSavedGps ? { ...lastSavedGps } : null,
       weatherCode: 3,
       isDay: 1,
@@ -305,6 +306,7 @@
           state.lat = lat;
           state.lon = lon;
           state.gpsAltitude = alt;
+          state.gpsAltitudeAcc = coords.altitudeAccuracy ?? null;
           state.name = `${lat.toFixed(2)}°K, ${lon.toFixed(2)}°D`;
           await loadAllWeatherData(true);
 
@@ -725,10 +727,12 @@
           document.getElementById("locationTitle").textContent = state.name;
         }
         const modelElevationM = Math.round(res.elevation ?? 0);
-        const hasGpsAlt = state.gpsAltitude != null && !Number.isNaN(state.gpsAltitude);
+        // GPS yüksekliği yalnızca doğruluk ve tutarlılık koşullarını sağlıyorsa kullanılır
+        const yuk = yukseklikDuzeltmesi(state.gpsAltitude, state.gpsAltitudeAcc, modelElevationM);
+        const hasGpsAlt = yuk.uygulandi;
         const effectiveElevationM = hasGpsAlt ? state.gpsAltitude : modelElevationM;
-        const altDiffM = hasGpsAlt ? (state.gpsAltitude - modelElevationM) : 0;
-        const lapseL = hasGpsAlt ? lapseDelta(altDiffM) : 0;
+        const altDiffM = hasGpsAlt ? yuk.farkM : 0;
+        const lapseL = yuk.delta;
 
         const updatedAt = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
         const elevLabel = hasGpsAlt
@@ -911,7 +915,10 @@
         renderTempCurve(res.hourly, nowIdx, { lapse: lapseL, members: alignedTemp });
 
         // CAPE ve Görüş Mesafesi + Günlük Yaşam Kartları
-        const windVal = best.wind;
+        // Gösterge ile şerit aynı kaynaktan okunsun: şeritteki şimdiki saat (saatlik veri).
+        // Saatlik veri yoksa anlık (current) değere düşülür.
+        const saatlikRuzgar = serit && serit[0] && serit[0].ruzgar != null ? serit[0].ruzgar : null;
+        const windVal = saatlikRuzgar ?? best.wind;
         // Hamle: Karma (ICON ağırlıklı) için ERA5 ile kalibre edilmiş değer (bkz. core.js)
         const gustVal = hamleKalibre(res.current.wind_gusts_best_match ?? res.current.wind_gusts_10m ?? windVal * 1.4) ?? windVal;
         const humidVal = Math.round(res.current.relative_humidity_2m_best_match ?? res.current.relative_humidity_2m ?? 60);
@@ -1289,7 +1296,7 @@
         state.name = state.homeLoc.name;
         state.lat = state.homeLoc.lat;
         state.lon = state.homeLoc.lon;
-        state.gpsAltitude = state.homeLoc.altitude ?? null;
+        state.gpsAltitude = null; // kayıtlı yükseklik güvenilmez; yeni GPS doğruluğuyla yeniden alınır
         loadAllWeatherData(false);
       } else {
         acquireStableLocation(true);

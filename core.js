@@ -394,3 +394,25 @@ function hamleKalibre(hamle, faktor) {
   if (hamle == null || !Number.isFinite(v)) return null;
   return Math.round(v * f);
 }
+
+// ---- Yükseklik düzeltmesi kararı (GÜVENLİ) ----
+// Telefon GPS yüksekliği güvenilmezdir. Düzeltme yalnızca şu koşullarda uygulanır:
+//  - GPS yüksekliğinin doğruluğu ±30 m veya daha iyi
+//  - GPS ile model yüksekliği arasındaki fark 600 m'den küçük (dağlık ızgara sapmaları için)
+// Aksi halde düzeltme yapılmaz ve nedeni belirtilir (uydurma değer üretilmez).
+function yukseklikDuzeltmesi(gpsAlt, gpsAltAcc, modelElevM) {
+  const g = Number(gpsAlt), m = Number(modelElevM);
+  if (gpsAlt == null || !Number.isFinite(g) || !Number.isFinite(m)) {
+    return { delta: 0, uygulandi: false, farkM: 0, neden: "GPS yüksekliği yok" };
+  }
+  const acc = Number(gpsAltAcc);
+  if (gpsAltAcc == null || !Number.isFinite(acc) || acc > 30) {
+    return { delta: 0, uygulandi: false, farkM: 0, neden: "GPS yükseklik doğruluğu düşük" };
+  }
+  const fark = g - m;
+  if (Math.abs(fark) > 600) {
+    return { delta: 0, uygulandi: false, farkM: fark, neden: "GPS ile model yüksekliği arasında çok büyük fark" };
+  }
+  const delta = lapseDelta(fark); // 150 m altında 0 döner
+  return { delta, uygulandi: delta !== 0, farkM: fark, neden: delta !== 0 ? "uygulandı" : "fark küçük" };
+}
