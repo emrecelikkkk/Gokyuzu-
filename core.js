@@ -416,3 +416,35 @@ function yukseklikDuzeltmesi(gpsAlt, gpsAltAcc, modelElevM) {
   const delta = lapseDelta(fark); // 150 m altında 0 döner
   return { delta, uygulandi: delta !== 0, farkM: fark, neden: delta !== 0 ? "uygulandı" : "fark küçük" };
 }
+
+// ---- Karma sıcaklık: ECMWF / GFS / ICON ağırlıklı harmanı ----
+// Ağırlıklar, 16 Kasım–16 Aralık ERA5 referansının İLK yarısında ters-kare MAE ile belirlendi;
+// doğrulama İKİNCİ yarıda yapıldı (dış örnek): harmanlama MAE 0,37; ECMWF 0,49; basit ortalama 0,48; ICON 1,00.
+// Sınırlar: tek konum (bilinmiyor), tek ay, ERA5 yeniden analiz. Yanlılık düzeltmesi dış örnekte kötüleştirdiği için uygulanmaz.
+const KARMA_SICAKLIK_AGIRLIK = { ecmwf: 0.628, gfs: 0.281, icon: 0.091 };
+
+// Verilen değerlerden (eksik olanlar hariç) ağırlıklı ortalama; ağırlıklar yeniden normalize edilir.
+function karmaAgirlikliDeger(degerler, agirlik) {
+  const w = agirlik || KARMA_SICAKLIK_AGIRLIK;
+  let toplam = 0, agirlikToplam = 0;
+  for (const m of Object.keys(w)) {
+    const v = Number(degerler && degerler[m]);
+    if (degerler && degerler[m] != null && Number.isFinite(v)) { toplam += v * w[m]; agirlikToplam += w[m]; }
+  }
+  return agirlikToplam > 0 ? Math.round((toplam / agirlikToplam) * 10) / 10 : null;
+}
+
+// Saatlik dizi: her indeks için üç modelin ağırlıklı harmanı. Model dizisi yoksa null döner.
+function karmaDizi(hourly, base, agirlik) {
+  const h = hourly || {};
+  const modeller = { ecmwf: `${base}_ecmwf_ifs025`, gfs: `${base}_gfs_seamless`, icon: `${base}_icon_seamless` };
+  const diziler = Object.fromEntries(Object.entries(modeller).map(([k, key]) => [k, h[key]]));
+  const n = Math.max(0, ...Object.values(diziler).map(d => (d ? d.length : 0)));
+  if (!n) return null;
+  const sonuc = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const degerler = Object.fromEntries(Object.entries(diziler).map(([k, d]) => [k, d ? d[i] : null]));
+    sonuc[i] = karmaAgirlikliDeger(degerler, agirlik);
+  }
+  return sonuc;
+}

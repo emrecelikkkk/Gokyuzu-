@@ -744,7 +744,7 @@
           { key: "ecmwf_ifs025", name: "ECMWF", tag: "Avrupa", color: "#a78bfa" },
           { key: "gfs_seamless", name: "GFS", tag: "ABD", color: "#fb923c" },
           { key: "icon_seamless", name: "ICON", tag: "Almanya", color: "#34d399" },
-          { key: "best_match", name: "Karma", tag: "ICON ağırlıklı", color: "#38bdf8", cons: true }
+          { key: "best_match", name: "Karma", tag: "ECMWF ağırlıklı harman", color: "#38bdf8", cons: true }
         ];
 
         const models = defs.map(d => {
@@ -767,6 +767,9 @@
         });
 
         const core = models.slice(0, 3);
+        // Karma sıcaklık: ECMWF/GFS/ICON ağırlıklı harmanı (ICON'a bağımlı best_match yerine; bkz. core.js)
+        const karmaTemp = karmaAgirlikliDeger({ ecmwf: models[0].temp, gfs: models[1].temp, icon: models[2].temp });
+        if (karmaTemp != null) models[3].temp = karmaTemp;
         const best = models[3];
         const tempSpread = +(Math.max(...core.map(m => m.temp)) - Math.min(...core.map(m => m.temp))).toFixed(1);
         const precSpread = +(Math.max(...core.map(m => m.prec24)) - Math.min(...core.map(m => m.prec24))).toFixed(1);
@@ -848,7 +851,13 @@
         const heroKod = tutarliYagisKodu(best.code, yagisHizi);
 
         // 12 saatlik şerit (hero ile aynı saatlik veriden)
-        const serit = saatlikSerit(res.hourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz));
+        // Şerit sıcaklıkları da aynı harman (eksik saatlerde best_match'e düşer)
+        const karmaSaat = karmaDizi(res.hourly, "temperature_2m");
+        const bestSaat = res.hourly.temperature_2m_best_match || res.hourly.temperature_2m || [];
+        const karmaHourly = karmaSaat
+          ? { ...res.hourly, temperature_2m_best_match: karmaSaat.map((v, i) => (v != null ? v : bestSaat[i])) }
+          : res.hourly;
+        const serit = saatlikSerit(karmaHourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz));
         document.getElementById("hourStrip").innerHTML = serit.map(x => `
           <div class="hs-item">
             <div class="hs-t">${escHtml(x.zaman)}</div>
