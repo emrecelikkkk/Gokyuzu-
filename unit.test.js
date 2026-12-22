@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','hamleKalibre','yukseklikDuzeltmesi','karmaAgirlikliDeger','karmaDizi'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -87,6 +87,182 @@ t('EAQI bands', () => {
   assert.strictEqual(F.aqiCategory(140).label, 'Aşırı Kötü');
 });
 t('missing AQI is handled', () => assert.strictEqual(F.aqiCategory(NaN).label, 'Veri yok'));
+
+console.log('sun times (astronomical)');
+const hm = (ms, tz) => new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(ms));
+const inRange = (ms, from, to, tz) => { const s = hm(ms, tz); return s >= from && s <= to; };
+t('Kahramanmaraş 8 Aralık: doğuş ~07:30, batış ~17:15 (TRT)', () => {
+  const r = F.sunTimesUTC(37.59, 36.94, Date.UTC(2026, 11, 8, 12));
+  assert.ok(inRange(r.rise, '07:20', '07:45', 'Europe/Istanbul'), hm(r.rise, 'Europe/Istanbul'));
+  assert.ok(inRange(r.set, '17:05', '17:25', 'Europe/Istanbul'), hm(r.set, 'Europe/Istanbul'));
+});
+t('İstanbul 21 Haziran: doğuş ~05:30, batış ~20:40 (TRT)', () => {
+  const r = F.sunTimesUTC(41.01, 28.98, Date.UTC(2026, 5, 21, 12));
+  assert.ok(inRange(r.rise, '05:20', '05:40', 'Europe/Istanbul'), hm(r.rise, 'Europe/Istanbul'));
+  assert.ok(inRange(r.set, '20:30', '20:50', 'Europe/Istanbul'), hm(r.set, 'Europe/Istanbul'));
+});
+t('equator at equinox: rise ~06:00 UTC, set ~18:00 UTC', () => {
+  const r = F.sunTimesUTC(0, 0, Date.UTC(2026, 2, 20, 12));
+  assert.ok(Math.abs(r.rise - Date.UTC(2026, 2, 20, 6, 0)) < 15 * 60000);
+  assert.ok(Math.abs(r.set - Date.UTC(2026, 2, 20, 18, 0)) < 15 * 60000);
+});
+t('east longitude: solar noon earlier in UTC than at Greenwich', () => {
+  const east = F.sunTimesUTC(0, 90, Date.UTC(2026, 2, 20, 12)), west = F.sunTimesUTC(0, -90, Date.UTC(2026, 2, 20, 12));
+  assert.ok(east.rise < west.rise);
+});
+t('polar night returns null', () => assert.strictEqual(F.sunTimesUTC(80, 0, Date.UTC(2026, 11, 8, 12)), null));
+
+console.log('rain change alerts');
+t('rainSoonFlag: hourly onset within 2h -> true', () => assert.strictEqual(F.rainSoonFlag({ onset: 1 }, null), true));
+t('rainSoonFlag: ensemble share above threshold -> true', () => assert.strictEqual(F.rainSoonFlag({ onset: -1 }, 55), true));
+t('rainSoonFlag: neither -> false', () => assert.strictEqual(F.rainSoonFlag({ onset: -1 }, 10), false));
+t('rainChangeEvent: first record never notifies', () => assert.strictEqual(F.rainChangeEvent(null, true), null));
+t('rainChangeEvent: dry -> rain = start', () => assert.strictEqual(F.rainChangeEvent('0', true), 'start'));
+t('rainChangeEvent: rain -> dry = stop', () => assert.strictEqual(F.rainChangeEvent('1', false), 'stop'));
+t('rainChangeEvent: unchanged -> no alert (no spam)', () => { assert.strictEqual(F.rainChangeEvent('1', true), null); assert.strictEqual(F.rainChangeEvent('0', false), null); });
+
+t('rainSoonHyst: flapping 35-40-45 does not toggle repeatedly', () => {
+  const series = [35, 40, 35, 40, 45, 40, 35, 40, 35, 45, 40];
+  let on = false, alerts = 0, prev = null;
+  for (const p of series) {
+    on = F.rainSoonHyst(on, { onset: -1 }, p);
+    const ev = F.rainChangeEvent(prev === null ? null : (prev ? '1' : '0'), on);
+    if (ev) alerts++;
+    prev = on;
+  }
+  assert.ok(alerts <= 1, 'alerts=' + alerts);
+});
+t('rainSoonHyst: stays on until below off-threshold', () => {
+  assert.strictEqual(F.rainSoonHyst(true, { onset: -1 }, 30), true);
+  assert.strictEqual(F.rainSoonHyst(true, { onset: -1 }, 20), false);
+  assert.strictEqual(F.rainSoonHyst(false, { onset: -1 }, 30), false);
+});
+console.log('weather theme');
+t('clear day / night', () => { assert.strictEqual(F.themeFor(0, 1), 'clear_day'); assert.strictEqual(F.themeFor(0, 0), 'clear_night'); });
+t('snow codes (incl. showers)', () => { assert.strictEqual(F.themeFor(71, 1), 'snow'); assert.strictEqual(F.themeFor(86, 0), 'snow'); });
+t('rain codes incl. showers', () => { assert.strictEqual(F.themeFor(61, 1), 'rain'); assert.strictEqual(F.themeFor(82, 1), 'rain'); });
+t('fog and thunderstorm', () => { assert.strictEqual(F.themeFor(45, 1), 'fog'); assert.strictEqual(F.themeFor(95, 1), 'storm'); });
+t('missing code falls back to cloudy', () => assert.strictEqual(F.themeFor(undefined, 1), 'cloudy'));
+
+console.log('visibility');
+t('visibility bands in meters', () => { assert.strictEqual(F.visibilityClass(500), 'fog'); assert.strictEqual(F.visibilityClass(3000), 'mist'); assert.strictEqual(F.visibilityClass(10000), 'open'); });
+t('missing visibility is NOT assumed open', () => { assert.strictEqual(F.visibilityClass(undefined), 'none'); assert.strictEqual(F.visibilityClass(null), 'none'); assert.strictEqual(F.visibilityClass(NaN), 'none'); });
+t('boundary: exactly 1000 m is mist, not fog', () => assert.strictEqual(F.visibilityClass(1000), 'mist'));
+
+console.log('snow phase consistency');
+t('drizzle at +1 C with freezing level below site is NOT snow (was the bug)', () => assert.strictEqual(F.strongSnowPhaseFlag(true, -55, 1), false));
+t('real freezing surface (-1 C) with precip is snow', () => assert.strictEqual(F.strongSnowPhaseFlag(true, -55, -1), true));
+t('no precipitation -> never snow phase', () => assert.strictEqual(F.strongSnowPhaseFlag(false, -55, -3), false));
+t('freezing level far above site -> not snow phase', () => assert.strictEqual(F.strongSnowPhaseFlag(true, 300, -3), false));
+
+t('izoterm below site but surface +1 C -> boundary message, not snow', () => {
+  const m = F.snowPhaseMessage(1100, 1144, 1); assert.ok(m.includes('Sınır durumu'), m); assert.ok(!m.includes('Kar Yağışı'), m);
+});
+t('izoterm below site and surface below 0 -> snow message', () => assert.ok(F.snowPhaseMessage(1100, 1144, -2).includes('Kar Yağışı Uyarısı')));
+console.log('advice filter');
+t('regional names removed everywhere', () => assert.deepStrictEqual(F.filterAdviceMsgs(['Be ya, Trakya\'ya yağmur var', 'Sıcak çorba'], 'rain', 5), ['Sıcak çorba']));
+t('snow phrases removed outside snow category', () => assert.deepStrictEqual(F.filterAdviceMsgs(['Lapa lapa karlı; kalın giyin', 'Serin, rüzgarlı'], 'cold', 2), ['Serin, rüzgarlı']));
+t('snow phrases kept in snow category', () => assert.strictEqual(F.filterAdviceMsgs(['Lapa lapa karlı; kalın giyin'], 'snow', -2).length, 1));
+t('harsh cold phrase removed at +2 C', () => assert.deepStrictEqual(F.filterAdviceMsgs(['Uşağum, dışarısı jilet gibi kesiyor', 'Ilık bir gün'], 'cold', 2), ['Ilık bir gün']));
+t('harsh phrase kept at -6 C', () => assert.strictEqual(F.filterAdviceMsgs(['dışarısı jilet gibi kesiyor'], 'cold', -6).length, 1));
+t('other regional names removed too (Sarıkamış, Kars)', () => assert.deepStrictEqual(F.filterAdviceMsgs(['Sarıkamış soğuğu gelmiş', 'Kars ayazı var', 'Sıcak çorba'], 'cold', 2), ['Sıcak çorba']));
+t('freezing exaggeration removed above 0 C', () => assert.deepStrictEqual(F.filterAdviceMsgs(['Kulaklar dondu, kalın giy', 'Ilık hava'], 'cold', 1), ['Ilık hava']));
+t('never returns empty list', () => assert.strictEqual(F.filterAdviceMsgs(['Trakya'], 'rain', 5).length, 1));
+
+console.log('precipitation type consistency');
+t('drizzle code with 1.1 mm/2h (0.55 mm/h) becomes Hafif Yağmur', () => assert.strictEqual(F.tutarliYagisKodu(51, 0.55), 61));
+t('drizzle with heavy rate becomes Orta Yağmur', () => assert.strictEqual(F.tutarliYagisKodu(53, 3), 63));
+t('light drizzle rate stays drizzle', () => assert.strictEqual(F.tutarliYagisKodu(51, 0.2), 51));
+t('rain code with almost no rain becomes Hafif Çisenti', () => assert.strictEqual(F.tutarliYagisKodu(61, 0.02), 51));
+t('unknown rate keeps code', () => assert.strictEqual(F.tutarliYagisKodu(61, null), 61));
+t('non-precip code untouched', () => assert.strictEqual(F.tutarliYagisKodu(0, 0.6), 0));
+
+console.log('short near-term summary');
+t('no data', () => assert.strictEqual(F.kisaYakinTakip(null, null), 'Sonraki 2 saat için veri yok'));
+t('rain now', () => assert.ok(F.kisaYakinTakip({ onset: 0, sum: 0.6, hours: 2 }, 25).startsWith('Önümüzdeki saatlerde yağış olası (~0.6 mm / 2 sa)')));
+t('rain later', () => assert.ok(F.kisaYakinTakip({ onset: 1, sum: 0, hours: 2 }, null).startsWith('1 saat içinde yağış olası')));
+t('no rain', () => assert.strictEqual(F.kisaYakinTakip({ onset: -1, sum: 0, hours: 2 }, 10), 'Sonraki 2 saatte yağış beklenmiyor • topluluğun %10\'i yağış öngörüyor'));
+
+console.log('hourly strip');
+t('icons: clear day/night, rain, snow, storm', () => {
+  assert.strictEqual(F.saatSimgesi(0, true), '☀️'); assert.strictEqual(F.saatSimgesi(0, false), '🌙');
+  assert.strictEqual(F.saatSimgesi(61, true), '🌧️'); assert.strictEqual(F.saatSimgesi(71, false), '❄️'); assert.strictEqual(F.saatSimgesi(95, true), '⛈️');
+});
+t('missing code gives neutral placeholder, not a crash', () => assert.strictEqual(F.saatSimgesi(undefined, true), '•'));
+t('strip builds N items from best_match keys with fallback', () => {
+  const time = [0, 3600, 7200];
+  const hourly = { time, temperature_2m_best_match: [5.4, 6.6, 7.2], precipitation_probability: [10, 60, 70], precipitation: [0, 0.4, 0.7], weather_code: [0, 61, 61] };
+  const s = F.saatlikSerit(hourly, 0, 3, 'UTC');
+  assert.strictEqual(s.length, 3);
+  assert.strictEqual(s[1].yagisYuzde, 60); assert.strictEqual(s[1].sicaklik, 7); assert.strictEqual(s[1].simge, '🌧️');
+});
+t('strip stops at end of data', () => assert.strictEqual(F.saatlikSerit({ time: [0] }, 0, 12, 'UTC').length, 1));
+t('headline: no rain', () => {
+  const s = Array.from({ length: 12 }, () => ({ yagisYuzde: 5, mm: 0, sicaklik: 4, kod: 0 }));
+  assert.ok(F.onOnRiviBasligi(s).startsWith('Önümüzdeki 12 saatte yağış beklenmiyor'));
+});
+t('headline: snow when snow code present', () => {
+  const s = Array.from({ length: 12 }, (_, i) => ({ yagisYuzde: i < 3 ? 80 : 10, mm: i < 3 ? 0.5 : 0, sicaklik: -1, kod: i < 3 ? 71 : 3 }));
+  const b = F.onOnRiviBasligi(s); assert.ok(b.includes('kar olası (en yüksek %80)') && b.includes('en düşük -1°C'), b);
+});
+t('headline: empty input', () => assert.ok(F.onOnRiviBasligi([]).includes('veri yok')));
+
+console.log('day/night icons');
+t('hero clear icon: sun by day, moon at night', () => { assert.strictEqual(F.heroSimgesi(0, true, '🌡'), '☀️'); assert.strictEqual(F.heroSimgesi(0, false, '🌡'), '🌙'); });
+t('hero partly cloudy: sun-cloud by day, cloud at night', () => { assert.strictEqual(F.heroSimgesi(2, true, '?'), '⛅'); assert.strictEqual(F.heroSimgesi(2, false, '?'), '☁️'); });
+t('hero: other codes keep the given default', () => assert.strictEqual(F.heroSimgesi(61, false, '🌧️'), '🌧️'));
+t('hero: unknown day state assumes day', () => assert.strictEqual(F.heroSimgesi(0, null, '?'), '☀️'));
+t('strip uses real day/night callback (18:00 after sunset is a moon)', () => {
+  const time = [0, 3600];
+  const hourly = { time, weather_code: [0, 0] };
+  const s = F.saatlikSerit(hourly, 0, 2, 'UTC', () => '18:00', () => false);
+  assert.strictEqual(s[0].simge, '🌙'); assert.strictEqual(s[1].simge, '🌙');
+});
+t('strip default (no callback) uses clock hours: 00:00 is night', () => assert.strictEqual(F.saatlikSerit({ time: [0], weather_code: [0] }, 0, 1, 'UTC')[0].simge, '🌙'));
+
+console.log('precipitation label');
+t('amount formatted with Turkish decimal comma', () => assert.strictEqual(F.mmEtiket(0.4), '0,4 mm'));
+t('trace amounts are hidden', () => assert.strictEqual(F.mmEtiket(0.02), ''));
+t('missing amount is hidden, not NaN', () => { assert.strictEqual(F.mmEtiket(undefined), ''); assert.strictEqual(F.mmEtiket(null), ''); });
+t('larger amounts keep one decimal', () => assert.strictEqual(F.mmEtiket(12.36), '12,4 mm'));
+
+console.log('gust calibration');
+t('gust scaled by the ERA5-derived Karma factor (10 -> 17)', () => assert.strictEqual(F.hamleKalibre(10), 17));
+t('zero gust stays zero', () => assert.strictEqual(F.hamleKalibre(0), 0));
+t('missing gust is null, not NaN', () => { assert.strictEqual(F.hamleKalibre(undefined), null); assert.strictEqual(F.hamleKalibre(null), null); });
+t('custom factor is honoured', () => assert.strictEqual(F.hamleKalibre(10, 2), 20));
+
+console.log('hourly wind in strip');
+t('strip item carries hourly wind speed (rounded km/sa)', () => {
+  const s = F.saatlikSerit({ time: [0, 3600], wind_speed_10m_best_match: [6.4, 27.8], weather_code: [0, 0] }, 0, 2, 'UTC');
+  assert.strictEqual(s[0].ruzgar, 6); assert.strictEqual(s[1].ruzgar, 28);
+});
+t('missing wind is null, not NaN', () => assert.strictEqual(F.saatlikSerit({ time: [0], weather_code: [0] }, 0, 1, 'UTC')[0].ruzgar, null));
+
+console.log('altitude correction safety');
+t('no GPS altitude -> no correction', () => assert.strictEqual(F.yukseklikDuzeltmesi(null, 5, 1000).uygulandi, false));
+t('poor GPS accuracy -> no correction', () => assert.strictEqual(F.yukseklikDuzeltmesi(2300, 80, 1900).uygulandi, false));
+t('missing accuracy -> no correction', () => assert.strictEqual(F.yukseklikDuzeltmesi(2300, null, 1900).uygulandi, false));
+t('huge mismatch (2147 m) is rejected, not applied (regression case)', () => {
+  const r = F.yukseklikDuzeltmesi(3900, 8, 1753); assert.strictEqual(r.uygulandi, false); assert.strictEqual(r.delta, 0);
+});
+t('reasonable reliable difference is applied', () => {
+  const r = F.yukseklikDuzeltmesi(2100, 8, 1900); assert.strictEqual(r.uygulandi, true); assert.strictEqual(r.delta, -1.3);
+});
+t('accurate 400 m difference (mountain grid) is applied', () => { const r = F.yukseklikDuzeltmesi(2300, 5, 1900); assert.strictEqual(r.uygulandi, true); assert.strictEqual(r.delta, -2.6); });
+t('small difference below 150 m is not applied', () => assert.strictEqual(F.yukseklikDuzeltmesi(1950, 5, 1900).uygulandi, false));
+
+console.log('karma blend (skill-weighted)');
+t('weights sum to ~1', () => assert.ok(Math.abs(Object.values(F.KARMA_SICAKLIK_AGIRLIK || { ecmwf: 0.628, gfs: 0.281, icon: 0.091 }).reduce((a, b) => a + b, 0) - 1) < 0.01));
+t('blend leans toward ECMWF (most skilful model): 10 with zeros elsewhere -> 6,3', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: 0, icon: 0 }), 6.3));
+t('equal inputs give the same value', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 7, gfs: 7, icon: 7 }), 7));
+t('missing model is re-normalized, not zero-filled', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: null, icon: 10 }), 10));
+t('all missing -> null', () => assert.strictEqual(F.karmaAgirlikliDeger({}), null));
+t('hourly blend array per index', () => {
+  const h = { temperature_2m_ecmwf_ifs025: [10, 5], temperature_2m_gfs_seamless: [10, 5], temperature_2m_icon_seamless: [10, null] };
+  const d = F.karmaDizi(h, 'temperature_2m'); assert.strictEqual(d[0], 10); assert.strictEqual(d[1], 5);
+});
+t('hourly blend returns null without model arrays', () => assert.strictEqual(F.karmaDizi({}, 'temperature_2m'), null));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

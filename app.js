@@ -850,6 +850,18 @@
         const yagisHizi = nearSummary ? nearSummary.sum / nearSummary.hours : null;
         const heroKod = tutarliYagisKodu(best.code, yagisHizi);
 
+        // Gündüz/gece: verilen andaki yerel güneş doğuş-batışına göre (astronomik hesap).
+        // Kutup gündüzü/gecesinde hesap yapılamazsa gündüz varsayılır.
+        const utcOffS = Number(res.utc_offset_seconds) || 0;
+        const isDayAt = ms => {
+          const loc = new Date(ms + utcOffS * 1000);
+          const dayMs = Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate(), 12);
+          const sun = sunTimesUTC(lat, lon, dayMs);
+          if (!sun) return true;
+          return ms >= sun.rise && ms <= sun.set;
+        };
+        const isDayNow = isDayAt(Date.now());
+
         // 12 saatlik şerit (hero ile aynı saatlik veriden)
         // Şerit sıcaklıkları da aynı harman (eksik saatlerde best_match'e düşer)
         const karmaSaat = karmaDizi(res.hourly, "temperature_2m");
@@ -857,7 +869,7 @@
         const karmaHourly = karmaSaat
           ? { ...res.hourly, temperature_2m_best_match: karmaSaat.map((v, i) => (v != null ? v : bestSaat[i])) }
           : res.hourly;
-        const serit = saatlikSerit(karmaHourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz));
+        const serit = saatlikSerit(karmaHourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz), isDayAt);
         document.getElementById("hourStrip").innerHTML = serit.map(x => `
           <div class="hs-item">
             <div class="hs-t">${escHtml(x.zaman)}</div>
@@ -872,7 +884,7 @@
 
         // Hero & Özet
         document.getElementById("heroTemp").textContent = `${Math.round(effectiveTemp)}°`;
-        document.getElementById("heroCond").textContent = `${getWmoEmoji(heroKod)} ${getWmoText(heroKod)}`;
+        document.getElementById("heroCond").textContent = `${heroSimgesi(heroKod, isDayNow, getWmoEmoji(heroKod))} ${getWmoText(heroKod)}`;
         document.getElementById("heroSub").textContent = `Hissedilen ${best.app}° • Y: ${best.max24}° D: ${best.min24}° • Modeller ${modelLo}° ~ ${modelHi}°`;
         document.getElementById("hybridTempVal").textContent = `${best.temp}°`;
         document.getElementById("hybridConsistencyText").textContent = `Uyum İndeksi (sezgisel) %${score}`;
