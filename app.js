@@ -852,7 +852,7 @@
         const precArr = res.hourly.precipitation_best_match || res.hourly.precipitation || [];
         const ilkSaatHizi = ilkSaatlerYagisHizi(precArr, nowIdx, 2);
         const heroHiz = Math.max(yagisHizi ?? 0, ilkSaatHizi ?? 0);
-        const heroKod = tutarliYagisKodu(best.code, heroHiz);
+        const heroKod = kardanKodu(tutarliYagisKodu(best.code, heroHiz), effectiveTemp, heroHiz);
 
         // Gündüz/gece: verilen andaki yerel güneş doğuş-batışına göre (astronomik hesap).
         // Kutup gündüzü/gecesinde hesap yapılamazsa gündüz varsayılır.

@@ -256,10 +256,15 @@ function filterAdviceMsgs(msgs, catKey, tempC) {
     if (catKey !== "snow" && /\bkar|lapa/i.test(m)) return false;
     if (Number.isFinite(t) && t > 0 && /ayaz|jilet|dondurucu|buzluk|dondu|donuyor/i.test(m)) return false;
     if (Number.isFinite(t) && t > -3 && /jilet|dondurucu/i.test(m)) return false;
+    // Soğukta (hissedilen ≤ 5°C) ince giyimi öneren mesajlar gösterilmez
+    if (Number.isFinite(t) && t <= 5 && /ince (ceket|bir|giy|kıyafet)|hafif giy|hafif kıyafet|tişört|kısa kol|\bşort/i.test(m)) return false;
     return true;
   };
   const sonuc = msgs.filter(kabul);
-  return sonuc.length ? sonuc : msgs;
+  if (sonuc.length) return sonuc;
+  // Tüm mesajlar elendiyse soğukta güvenli varsayılan; diğer durumlarda eski davranış
+  if (Number.isFinite(t) && t <= 5) return ["Hava soğuk: katmanlı ve sıcak giyinin."];
+  return msgs;
 }
 
 // ---- Yağış türü tutarlılığı ----
@@ -338,12 +343,12 @@ function saatlikSerit(hourly, startIdx, count, tz, fmt, isDayFn) {
     const code = codes[i];
     out.push({
       zaman: fmt ? fmt(ms) : String(saat).padStart(2, "0") + ":00",
-      simge: saatSimgesi(code, typeof isDayFn === "function" ? isDayFn(ms) : gunduzMu(saat)),
+      simge: saatSimgesi(kardanKodu(code, temps[i], precs[i]), typeof isDayFn === "function" ? isDayFn(ms) : gunduzMu(saat)),
       yagisYuzde: Math.round(Number(probs[i]) || 0),
       sicaklik: Math.round(Number(temps[i])),
       mm: Number(precs[i]) || 0,
       ruzgar: winds[i] == null || !Number.isFinite(Number(winds[i])) ? null : Math.round(Number(winds[i])),
-      kod: code == null ? null : Number(code),
+      kod: code == null ? null : kardanKodu(code, temps[i], precs[i]),
     });
   }
   return out;
@@ -495,4 +500,17 @@ function ilkSaatlerYagisHizi(yagisDizisi, startIdx, n) {
   }
   if (!degerler.length) return null;
   return Math.round((degerler.reduce((a, b) => a + b, 0) / degerler.length) * 100) / 100;
+}
+
+// ---- Yüzey sıcaklığına göre kar kodu (sezgisel kural) ----
+// Yağış beklenen ve yüzey sıcaklığı 2°C ve altındaysa yağmur/çisenti kodu kara çevrilir.
+// Yağış hızı ≥ 1 mm/sa → Orta Kar (73), daha hafif → Hafif Kar (71). Yağış yoksa kod değişmez.
+// Bu bir ıslak termometre hesabı değil; kalibrasyonla doğrulanana kadar sezgisel bir kuraldır.
+function kardanKodu(code, tempC, mmH) {
+  const c = Number(code), t = Number(tempC), r = Number(mmH) || 0;
+  if (!Number.isFinite(c) || !Number.isFinite(t)) return c;
+  const yagisKodlari = [51, 53, 55, 56, 57, 61, 63, 65, 80, 81, 82];
+  if (!yagisKodlari.includes(c)) return c;
+  if (t > 2 || r < 0.05) return c;
+  return r >= 1 ? 73 : 71;
 }
