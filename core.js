@@ -448,3 +448,38 @@ function karmaDizi(hourly, base, agirlik) {
   }
   return sonuc;
 }
+
+// ---- Yağış penceresi: ardışık yağışlı saatlerin başlangıcı, bitişi ve toplamı ----
+// Girdi: saatlik şerit öğeleri ({zaman, mm}). esikMm altındaki saatler yağışsız sayılır.
+// En uzun ardışık yağışlı dilimi döndürür; yoksa null.
+function yagisPenceresi(serit, esikMm) {
+  const esik = esikMm == null ? 0.1 : esikMm;
+  if (!Array.isArray(serit) || !serit.length) return null;
+  let bas = -1, son = -1, top = 0, en = null;
+  const kapat = () => {
+    if (bas >= 0 && (!en || son - bas > en.son - en.bas)) en = { bas, son, top };
+    bas = -1;
+  };
+  serit.forEach((x, i) => {
+    const mm = Number(x && x.mm) || 0;
+    if (mm >= esik) {
+      if (bas < 0) { bas = i; top = 0; }
+      son = i; top += mm;
+    } else kapat();
+  });
+  kapat();
+  if (!en) return null;
+  return {
+    baslangic: serit[en.bas].zaman,
+    bitis: serit[en.son].zaman,
+    toplamMm: Math.round(en.top * 10) / 10,
+    saatSayisi: en.son - en.bas + 1,
+  };
+}
+
+// Kullanıcıya gösterilecek tek cümle. Yağış yoksa boş metin.
+function yagisCumlesi(p) {
+  if (!p) return "";
+  const aralik = p.baslangic === p.bitis ? p.baslangic : `${p.baslangic}–${p.bitis}`;
+  return `Yağış ${aralik} arası, toplam ~${String(p.toplamMm).replace(".", ",")} mm bekleniyor.`;
+}

@@ -879,7 +879,8 @@
             <div class="hs-r">${x.ruzgar == null ? "—" : "💨 " + x.ruzgar + " km/sa"}</div>
             <div class="hs-s">${Number.isFinite(x.sicaklik) ? x.sicaklik + "°" : "—"}</div>
           </div>`).join("");
-        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit);
+        const yagisCum = yagisCumlesi(yagisPenceresi(serit));
+        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit) + (yagisCum ? " " + yagisCum : "");
         document.getElementById("stripNote").textContent = `Yağış %, modelin olasılık tahminidir ve doğrulama aşamasındadır. Bugün toplam yağış: ${best.prec24} mm.`;
 
         // Hero & Özet
