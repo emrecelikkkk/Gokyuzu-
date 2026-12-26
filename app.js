@@ -848,7 +848,11 @@
           nowIdx, 2, 40
         );
         const yagisHizi = nearSummary ? nearSummary.sum / nearSummary.hours : null;
-        const heroKod = tutarliYagisKodu(best.code, yagisHizi);
+        // Hero etiketi: 2 saatlik özet ile yağışın başladığı ilk saatlerin en yükseği (12 saatlik özetle tutarlı olsun)
+        const precArr = res.hourly.precipitation_best_match || res.hourly.precipitation || [];
+        const ilkSaatHizi = ilkSaatlerYagisHizi(precArr, nowIdx, 2);
+        const heroHiz = Math.max(yagisHizi ?? 0, ilkSaatHizi ?? 0);
+        const heroKod = tutarliYagisKodu(best.code, heroHiz);
 
         // Gündüz/gece: verilen andaki yerel güneş doğuş-batışına göre (astronomik hesap).
         // Kutup gündüzü/gecesinde hesap yapılamazsa gündüz varsayılır.

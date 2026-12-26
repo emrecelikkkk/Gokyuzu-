@@ -483,3 +483,16 @@ function yagisCumlesi(p) {
   const aralik = p.baslangic === p.bitis ? p.baslangic : `${p.baslangic}–${p.bitis}`;
   return `Yağış ${aralik} arası, toplam ~${String(p.toplamMm).replace(".", ",")} mm bekleniyor.`;
 }
+
+// Sonraki n saatin ortalama yağış hızı (mm/sa). Veri yoksa null.
+// Etiket kararını 2 saatlik özet ile birlikte besler; böylece 12 saatlik özetle çelişmez.
+function ilkSaatlerYagisHizi(yagisDizisi, startIdx, n) {
+  if (!Array.isArray(yagisDizisi)) return null;
+  const degerler = [];
+  for (let i = 0; i < n; i++) {
+    const v = Number(yagisDizisi[startIdx + i]);
+    if (startIdx + i >= 0 && startIdx + i < yagisDizisi.length && Number.isFinite(v)) degerler.push(v);
+  }
+  if (!degerler.length) return null;
+  return Math.round((degerler.reduce((a, b) => a + b, 0) / degerler.length) * 100) / 100;
+}
