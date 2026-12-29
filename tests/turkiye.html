@@ -6,6 +6,8 @@
 <pre id="durum">Başlıyor…</pre><pre id="sonuc"></pre>
 <script src="../istasyon.js?v=10"></script>
 <script>
+// Aynı gün yeniden açılınca veriler tekrar indirilmesin
+const al = async (url, ms) => { const c = await caches.open("sinama"), v = await c.match(url); if (v) return v.text(); const t = await metinAl(url, ms); await c.put(url, new Response(t)); return t; };
 const $ = i => document.getElementById(i), bekle = ms => new Promise(r => setTimeout(r, ms));
 const yap = (gfs, wE, wI) => f => wE * f.ecmwf_ifs025 + wI * f.icon_seamless + gfs * f.gfs_seamless;
 const KARMA = { ECMWF: yap(0, 1, 0), ICON: yap(0, 0, 1), GFS: yap(1, 0, 0), "E+I": yap(0, .5, .5), "E+I+G": yap(1 / 3, 1 / 3, 1 / 3), "40/40/20": yap(.2, .4, .4) };
@@ -14,12 +16,14 @@ const KARMA = { ECMWF: yap(0, 1, 0), ICON: yap(0, 0, 1), GFS: yap(1, 0, 0), "E+I
   for (let b = 0; b < L.length; b += 8) {
     const g = L.slice(b, b + 8); let P = null;
     for (let k = 0; k < 3 && !P; k++) try {
-      const j = JSON.parse(await metinAl(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${g.map(s => s.lat)}&longitude=${g.map(s => s.lon)}&elevation=${g.map(s => s.yuk)}&hourly=temperature_2m_previous_day1&models=${OGR_MODELLER.join(",")}&past_days=45&forecast_days=1&timeformat=unixtime&timezone=GMT`, 60000)); P = Array.isArray(j) ? j : [j];
+      const j = JSON.parse(await al(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${g.map(s => s.lat)}&longitude=${g.map(s => s.lon)}&elevation=${g.map(s => s.yuk)}&hourly=temperature_2m_previous_day1&models=${OGR_MODELLER.join(",")}&past_days=45&forecast_days=1&timeformat=unixtime&timezone=GMT`, 60000)); P = Array.isArray(j) ? j : [j];
     } catch (e) { hata.push("tahmin " + b + " " + e.message); await bekle(4000); }
     for (let i = 0; i < g.length; i++) {
       const s = g[i]; $("durum").textContent = `${b + i + 1}/${L.length} ${s.ad} — hata: ${hata.length}`;
       if (!P) continue;
-      for (let k = 0; k < 3; k++) try { const o = await olcumGetir(s.id, 45); const c = eslestir(P[i], saatBasi(o)); if (c.length >= 400) D.push({ ...s, c, h: P[i].hourly }); else hata.push(s.id + " az:" + c.length); break; } catch (e) { if (k === 2) hata.push(s.id + " " + e.message); await bekle(2500); }
+      for (let k = 0; k < 3; k++) try { const a = new Date(Date.now() - 45 * GUN * 1000), z = new Date(Date.now() + GUN * 1000), y = (d, n) => `year${n}=${d.getUTCFullYear()}&month${n}=${d.getUTCMonth() + 1}&day${n}=${d.getUTCDate()}`;
+        const u = `https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=${s.id}&data=tmpc&${y(a, 1)}&${y(z, 2)}&tz=Etc/UTC&format=onlycomma&latlon=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`;
+        const c = eslestir(P[i], saatBasi(olcumOku(await al(u, 40000)))); if (c.length >= 400) D.push({ ...s, c, h: P[i].hourly }); else hata.push(s.id + " az:" + c.length); break; } catch (e) { if (k === 2) hata.push(s.id + " " + e.message); await bekle(2500); }
       await bekle(1100);
     }
   }
@@ -37,6 +41,17 @@ const KARMA = { ECMWF: yap(0, 1, 0), ICON: yap(0, 0, 1), GFS: yap(1, 0, 0), "E+I
   const kol = [...Object.keys(KARMA), "ogr"], f2 = x => x.toFixed(2);
   if (satir.some(r => !(r.m.ogr < 4.5))) satir.splice(0, satir.length, ...satir.filter(r => r.m.ogr < 4.5));
   let o = `istasyon ${satir.length} | hatalar: ${hata.join("; ")}\n\nTÜRKİYE ORTALAMASI\n` + kol.map(k => `${k}: ${f2(ort(satir.map(r => r.m[k])))}  (E+I'den iyi: ${satir.filter(r => r.m[k] < r.m["E+I"] - .005).length}/${satir.length})`).join("\n");
+  // Pay araması: istasyonların yarısında seç, öteki yarısında sına
+  const izgara = []; for (let e = 0; e <= 20; e++) for (let g = 0; g <= 6 && e + g <= 20; g++) izgara.push([e / 20, (20 - e - g) / 20, g / 20]);
+  const kisa = satir.map((r, i) => ({ tek: i % 2, t: r.d.t, orta: r.d.gun[Math.floor(r.d.gun.length / 2)] }));
+  const puan = (w, L, sec = () => true) => ort(L.map(x => { const t = x.t.filter(c => sec(c, x)); return ort(t.map(c => Math.abs(w[0] * c.f.ecmwf_ifs025 + w[1] * c.f.icon_seamless + w[2] * c.f.gfs_seamless - c.o))); }));
+  const enIyi = L => izgara.map(w => [puan(w, L), w]).sort((a, b) => a[0] - b[0])[0];
+  const A = kisa.filter(x => x.tek), B = kisa.filter(x => !x.tek), yaz = w => `E${w[0].toFixed(2)} I${w[1].toFixed(2)} G${w[2].toFixed(2)}`;
+  o += "\n\nPAY ARAMASI\n";
+  for (const [ad, x, y] of [["A'da seç, B'de sına", A, B], ["B'de seç, A'da sına", B, A]]) { const [, w] = enIyi(x); o += `${ad}: ${yaz(w)} → ${puan(w, y).toFixed(3)} (bugünkü 50/50: ${puan([.5, .5, 0], y).toFixed(3)})\n`; }
+  o += "hepsinde en iyi: " + yaz(enIyi(kisa)[1]) + "\nECMWF payı (GFS'siz): " + [0, .1, .2, .25, .3, .35, .4, .5].map(e => `${e}:${puan([e, 1 - e, 0], kisa).toFixed(3)}`).join(" ");
+  o += "\nECMWF payı (GFS %10): " + [0, .1, .2, .3, .4].map(e => `${e}:${puan([e, .9 - e, .1], kisa).toFixed(3)}`).join(" ");
+  for (const e of [.2, .25, .3, .35]) { const iyi = kisa.filter(x => puan([e, 1 - e, 0], [x]) < puan([.5, .5, 0], [x])).length; o += `\nECMWF ${e}: 50/50'den iyi istasyon ${iyi}/${kisa.length}`; }
   o += "\n\nTAŞIMA (komşu istasyondan öğrenilen, hedefte; pay 0 / .25 / .5 / .75 / 1)\n"; const cift = [];
   for (const { d: a } of satir) for (const { d: b } of satir) {
     if (a === b) continue; const km = kmUzaklik(a.lat, a.lon, b.lat, b.lon), dz = Math.abs(a.yuk - b.yuk); if (km > 80 || km < 1) continue;
