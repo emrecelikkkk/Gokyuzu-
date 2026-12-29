@@ -674,6 +674,7 @@
 
     async function loadAllWeatherData(autoName = false) {
       state.lastLoadOk = false;
+      state.lastTryAt = Date.now();
       if (activeFetchController) {
         activeFetchController.abort();
       }
@@ -1192,7 +1193,9 @@
       } catch (err) {
         if (err && err.name === "AbortError") return;
         document.getElementById("locationMeta").textContent = `${lat.toFixed(2)}°K, ${lon.toFixed(2)}°D · bağlantı bekleniyor`;
-        document.getElementById("netErrorText").textContent = `⚠️ Hava verileri alınamadı. İnternet bağlantısını kontrol edip tekrar deneyin. (${(err && err.message) || "bilinmeyen hata"})`;
+        document.getElementById("netErrorText").textContent = /HTTP 429/.test((err && err.message) || "")
+          ? "⚠️ Veri kaynağının (Open-Meteo) ücretsiz kullanım sınırına ulaşıldı. Bir süre sonra otomatik yeniden denenecek."
+          : `⚠️ Hava verileri alınamadı. İnternet bağlantısını kontrol edip tekrar deneyin. (${(err && err.message) || "bilinmeyen hata"})`;
         errBanner.classList.add("show");
       }
     }
@@ -1474,11 +1477,13 @@
     // Ekrandaki tahmin bayatlamasın: açıkken 15 dakikada bir, uygulamaya dönünce de 10 dakikadan eskiyse yenile
     const tazele = dk => {
       if (document.hidden || isLocating) return;
+      // Başarısız denemeden sonra en az 5 dakika bekle (veri kaynağının kotasını tüketmemek için)
+      if (!state.lastLoadOk && Date.now() - (state.lastTryAt || 0) < 5 * 60000) return;
       if (Date.now() - (state.lastLoadAt || 0) >= dk * 60000) loadAllWeatherData(false);
     };
     setInterval(() => tazele(15), 60 * 1000);
     document.addEventListener("visibilitychange", () => tazele(10));
-    window.addEventListener("online", () => tazele(0));
+    window.addEventListener("online", () => { if (!state.lastLoadOk) loadAllWeatherData(false); });
 
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: "geolocation" }).then(perm => {
