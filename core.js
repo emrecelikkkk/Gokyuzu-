@@ -366,7 +366,7 @@ function onOnRiviBasligi(serit) {
   const karVar = serit.some(s => s.kod != null && [71, 73, 75, 77, 85, 86].includes(s.kod));
   const yagisVar = maxP >= 40 || toplamMm >= 0.5;
   let cumle;
-  if (!yagisVar) cumle = "Önümüzdeki 12 saatte yağış beklenmiyor";
+  if (!yagisVar) cumle = yagisPenceresi(serit) ? "Önümüzdeki 12 saatte yalnızca çok hafif yağış olası" : "Önümüzdeki 12 saatte yağış beklenmiyor";
   else cumle = `Önümüzdeki 12 saatte ${karVar ? "kar" : "yağış"} olası${maxP > 0 ? ` (en yüksek %${maxP})` : ""}`;
   return `${cumle}, en düşük ${minT}°C`;
 }
@@ -496,8 +496,8 @@ function yagisPenceresi(serit, esikMm) {
 // Kullanıcıya gösterilecek tek cümle. Yağış yoksa boş metin.
 function yagisCumlesi(p) {
   if (!p) return "";
-  const aralik = p.baslangic === p.bitis ? p.baslangic : `${p.baslangic}–${p.bitis}`;
-  return `Yağış ${aralik} arası, toplam ~${String(p.toplamMm).replace(".", ",")} mm bekleniyor.`;
+  const aralik = p.baslangic === p.bitis ? `${p.baslangic} civarı` : `${p.baslangic}–${p.bitis} arası`;
+  return `Yağış ${aralik}, toplam ~${String(p.toplamMm).replace(".", ",")} mm bekleniyor.`;
 }
 
 // Sonraki n saatin ortalama yağış hızı (mm/sa). Veri yoksa null.
