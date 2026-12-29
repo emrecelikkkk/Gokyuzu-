@@ -2,7 +2,17 @@
     (function registerServiceWorker() {
       const secure = location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
       if ("serviceWorker" in navigator && secure) {
-        navigator.serviceWorker.register("sw.js").catch(() => {});
+        // Yeni sürüm kendiliğinden gelir: saatte bir ve uygulamaya dönünce denetlenir; ekran o an
+        // kullanılıyorsa yenileme, uygulama arka plana geçene kadar bekler
+        const ilkKurulum = !navigator.serviceWorker.controller;
+        let yeniSurum = false, yenilendi = false, sonDenetim = Date.now();
+        const yenile = () => { if (yeniSurum && !yenilendi && document.hidden) { yenilendi = true; location.reload(); } };
+        navigator.serviceWorker.addEventListener("controllerchange", () => { if (!ilkKurulum || yeniSurum) { yeniSurum = true; yenile(); } });
+        navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+          const denetle = dk => { if (Date.now() - sonDenetim >= dk * 60000) { sonDenetim = Date.now(); reg.update().catch(() => {}); } };
+          setInterval(() => denetle(60), 5 * 60000);
+          document.addEventListener("visibilitychange", () => { if (document.hidden) yenile(); else denetle(5); });
+        }).catch(() => {});
       }
     })();
 
