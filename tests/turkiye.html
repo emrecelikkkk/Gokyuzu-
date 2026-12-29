@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="UTF-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gökyüzü: Türkiye sınaması</title>
+<style>body{font:14px/1.5 monospace;background:#0b1628;color:#e2e8f0;padding:16px}pre{white-space:pre-wrap}</style></head><body>
+<h1>Gökyüzü: Türkiye sınaması</h1>
+<p>Uygulamanın kendi kodunu (istasyon.js), havalimanlarının son 45 günlük ölçümüyle sınar. Geliştirme içindir; birkaç dakika sürer.</p>
+<pre id="durum">Başlıyor…</pre><pre id="sonuc"></pre>
+<script src="../istasyon.js?v=10"></script>
+<script>
+const $ = i => document.getElementById(i), bekle = ms => new Promise(r => setTimeout(r, ms));
+const yap = (gfs, wE, wI) => f => wE * f.ecmwf_ifs025 + wI * f.icon_seamless + gfs * f.gfs_seamless;
+const KARMA = { ECMWF: yap(0, 1, 0), ICON: yap(0, 0, 1), GFS: yap(1, 0, 0), "E+I": yap(0, .5, .5), "E+I+G": yap(1 / 3, 1 / 3, 1 / 3), "40/40/20": yap(.2, .4, .4) };
+(async () => {
+  const L = TR_ISTASYON.map(([id, ad, lat, lon, yuk]) => ({ id, ad, lat, lon, yuk })), D = [], hata = [];
+  for (let b = 0; b < L.length; b += 8) {
+    const g = L.slice(b, b + 8); let P = null;
+    for (let k = 0; k < 3 && !P; k++) try {
+      const j = JSON.parse(await metinAl(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${g.map(s => s.lat)}&longitude=${g.map(s => s.lon)}&elevation=${g.map(s => s.yuk)}&hourly=temperature_2m_previous_day1&models=${OGR_MODELLER.join(",")}&past_days=45&forecast_days=1&timeformat=unixtime&timezone=GMT`, 60000)); P = Array.isArray(j) ? j : [j];
+    } catch (e) { hata.push("tahmin " + b + " " + e.message); await bekle(4000); }
+    for (let i = 0; i < g.length; i++) {
+      const s = g[i]; $("durum").textContent = `${b + i + 1}/${L.length} ${s.ad} — hata: ${hata.length}`;
+      if (!P) continue;
+      for (let k = 0; k < 3; k++) try { const o = await olcumGetir(s.id, 45); const c = eslestir(P[i], saatBasi(o)); if (c.length >= 400) D.push({ ...s, c, h: P[i].hourly }); else hata.push(s.id + " az:" + c.length); break; } catch (e) { if (k === 2) hata.push(s.id + " " + e.message); await bekle(2500); }
+      await bekle(1100);
+    }
+  }
+  $("durum").textContent = "Hesaplanıyor…"; await bekle(50);
+  const satir = [], ort = a => a.reduce((x, y) => x + y, 0) / a.length;
+  for (const d of D) {
+    d.gun = [...new Set(d.c.map(c => Math.floor(c.ts / GUN)))].sort((a, b) => a - b); d.fit = {};
+    for (const g of d.gun) { const f = ogren(d.c, (g - 1) * GUN); if (f) d.fit[g] = f; }
+    d.t = d.c.filter(c => d.fit[Math.floor(c.ts / GUN)]);
+    if (!d.t.length) continue;
+    const m = { n: d.t.length }; for (const [k, f] of Object.entries(KARMA)) m[k] = ort(d.t.map(c => Math.abs(f(c.f) - c.o)));
+    m.ogr = ort(d.t.map(c => Math.abs(ogrenilmisDeger(d.fit[Math.floor(c.ts / GUN)], c.f, c.ts) - c.o)));
+    satir.push({ d, m });
+  }
+  const kol = [...Object.keys(KARMA), "ogr"], f2 = x => x.toFixed(2);
+  if (satir.some(r => !(r.m.ogr < 4.5))) satir.splice(0, satir.length, ...satir.filter(r => r.m.ogr < 4.5));
+  let o = `istasyon ${satir.length} | hatalar: ${hata.join("; ")}\n\nTÜRKİYE ORTALAMASI\n` + kol.map(k => `${k}: ${f2(ort(satir.map(r => r.m[k])))}  (E+I'den iyi: ${satir.filter(r => r.m[k] < r.m["E+I"] - .005).length}/${satir.length})`).join("\n");
+  o += "\n\nTAŞIMA (komşu istasyondan öğrenilen, hedefte; pay 0 / .25 / .5 / .75 / 1)\n"; const cift = [];
+  for (const { d: a } of satir) for (const { d: b } of satir) {
+    if (a === b) continue; const km = kmUzaklik(a.lat, a.lon, b.lat, b.lon), dz = Math.abs(a.yuk - b.yuk); if (km > 80 || km < 1) continue;
+    const t = a.t.filter(c => b.fit[Math.floor(c.ts / GUN)]); if (t.length < 200) continue;
+    cift.push({ km, dz, ad: a.id + "<" + b.id, h: [0, .25, .5, .75, 1].map(T => ort(t.map(c => { const k = KARMA["E+I"](c.f); return Math.abs(k + T * (ogrenilmisDeger(b.fit[Math.floor(c.ts / GUN)], c.f, c.ts) - k) - c.o); }))) });
+  }
+  for (const [ad, s] of [["0-20 km, <=100 m", c => c.km <= 20 && c.dz <= 100], ["20-40 km, <=100 m", c => c.km > 20 && c.km <= 40 && c.dz <= 100], ["40-80 km, <=100 m", c => c.km > 40 && c.dz <= 100], ["100-300 m fark", c => c.dz > 100 && c.dz <= 300], [">300 m fark", c => c.dz > 300]]) { const x = cift.filter(s); if (x.length) o += `${ad}: çift ${x.length}  ` + [0, 1, 2, 3, 4].map(i => f2(ort(x.map(c => c.h[i])))).join(" / ") + `  (.5 iyi: ${x.filter(c => c.h[2] < c.h[0]).length})\n`; }
+  o += "\nYAKIN ÇİFTLER\n" + cift.filter(c => c.km <= 25).map(c => `${c.ad} ${c.km.toFixed(0)}km ${c.dz}m ${c.h.map(f2).join("/")}`).join("\n");
+  o += "\n\nİSTASYONLAR (" + kol.join(", ") + ")\n" + satir.map(r => `${r.d.id} ${r.d.ad}: ${kol.map(k => f2(r.m[k])).join(" ")} n${r.m.n}`).join("\n");
+  $("sonuc").textContent = o; $("durum").textContent = "BİTTİ";
+})().catch(e => { $("durum").textContent = "HATA " + e.stack; });
+</script></body></html>

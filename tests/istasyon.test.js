@@ -22,6 +22,11 @@ t('learning stays off when there is nothing to learn', () => { const s = F.gecmi
 t('no future data is used', () => { const c = F.eslestir(prev([2, 2, 2]), new Map(time.map(x => [x, truth(x)]))); const k = T0 + 12 * 86400; const a = F.ogren(c, k), b = F.ogren(c.map(x => x.ts > k ? { ...x, o: 99 } : x), k); assert.deepStrictEqual(JSON.stringify(a), JSON.stringify(b)); });
 const olc = Array.from({ length: 24 * 8 }, (_, i) => ({ ts: T0 + 1800 + i * 3 * H })).filter(o => o.ts < T0 + 24 * 86400).map(o => ({ ...o, t: truth(o.ts) }));
 t('MGM learning removes a cold bias', () => { const c = F.mgmEslestir(prev([-1.5, -1.5, 0]), olc), s = F.mgmSinama(c), b = F.mgmOgren(c, T0 + N * H); assert.ok(s.kullan, JSON.stringify(s)); near(b.sapma[3], -1.5, 0.5); });
+t('GFS joins the blend only when learned with it', () => {
+  const h = { time: time.slice(0, 48), temperature_2m_ecmwf_ifs025: Array(48).fill(10), temperature_2m_icon_seamless: Array(48).fill(10), temperature_2m_gfs_seamless: Array(48).fill(13) };
+  const go = gfs => F.istasyonlaDuzelt(h, Array(48).fill(10), { tur: 'mgm', istasyon: { km: 0, yuk: 572 }, olcum: null, sinama: { kullan: true }, bilgi: { sapma: Array(24).fill(-1), gfs } }, 572, T0).dizi[5];
+  assert.strictEqual(go(false), 11); assert.strictEqual(go(true), 12);
+});
 t('MGM record parsed, missing temperature dropped', () => assert.strictEqual(F.mgmOlcumleri({ konumlar: { K: { olcumler: [{ zaman: '2026-12-28T01:04:00.000Z', sicaklik: 9.2 }, { zaman: '2026-12-28T02:04:00.000Z', sicaklik: null }] } } }, 'K').length, 1));
 t('city centre uses MGM, distant place does not', () => { assert.strictEqual(F.mgmNoktasi(37.59, 36.94).anahtar, 'Kahramanmaras'); assert.strictEqual(F.mgmNoktasi(39.9, 32.8), null); });
 const fc = { time: time.slice(0, 48), ...Object.fromEntries(MM.map(m => ['temperature_2m_' + m, time.slice(0, 48).map(() => 10)])) }, duz10 = Array(48).fill(10);

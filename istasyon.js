@@ -191,9 +191,11 @@ function gecmisSinama(ciftler) {
 // ---- Doğruluk deposundaki MGM merkez ölçümleri ----
 // Günde ~8 ölçüm vardır; bu yüzden ECMWF+ICON harmanının tek sapması öğrenilir (saate göre çok yumuşak).
 // Sınama (yürüyen, 16–28 Aralık 2026, 56 ölçüm): harman 1,41 °C → öğrenmeyle 1,13 → ~3 saatlik ölçümle 0,77.
+// Merkezde karmaya GFS eşit payla katılınca öğrenmeli hata 1,12 → 1,06 oldu (iki yarıda da iyi, ama fark küçük: 56 ölçüm).
+// Havalimanında GFS karmayı bozdu (1,19 → 1,30); bu yüzden yalnızca `gfs: true` olan noktada katılır.
 // Aynı sınamada havalimanından öğrenmek merkezi kötüleştirdi (1,25 → 1,34); o yüzden merkezde kullanılmaz.
 const MGM_NOKTA = [
-  { ad: "Kahramanmaraş Merkez (MGM)", anahtar: "Kahramanmaras", lat: 37.5858, lon: 36.9371, yuk: 572, enCokKm: 10 },
+  { ad: "Kahramanmaraş Merkez (MGM)", anahtar: "Kahramanmaras", lat: 37.5858, lon: 36.9371, yuk: 572, enCokKm: 10, gfs: true },
   { ad: "İstanbul Bakırköy (MGM)", anahtar: "Istanbul", lat: 40.98, lon: 28.87, yuk: 20, enCokKm: 10 },
 ];
 function mgmNoktasi(lat, lon) {
@@ -218,26 +220,26 @@ function mgmEslestir(prev, olcum) {
   }
   return out;
 }
-const harmanDeger = f => (f.ecmwf_ifs025 + f.icon_seamless) / 2;
-function mgmOgren(ciftler, kadar) {
+const harmanDeger = (f, gfs) => (gfs ? (f.ecmwf_ifs025 + f.icon_seamless + f.gfs_seamless) / 3 : (f.ecmwf_ifs025 + f.icon_seamless) / 2);
+function mgmOgren(ciftler, kadar, gfs = false) {
   const v = ciftler.filter(c => c.ts <= kadar);
   if (v.length < 20) return null;
   return { sapma: Array.from({ length: 24 }, (_, h) => {
     let s = 0, w = 0;
     for (const c of v) {
       const d0 = Math.abs(h - (c.ts / SAAT) % 24), d = Math.min(d0, 24 - d0), g = Math.exp(-(kadar - c.ts) / GUN / 14) * Math.exp(-0.5 * (d / 6) ** 2);
-      s += g * (harmanDeger(c.f) - c.o); w += g;
+      s += g * (harmanDeger(c.f, gfs) - c.o); w += g;
     }
     return s / (w + 2);
-  }) };
+  }), gfs };
 }
-function mgmSinama(ciftler) {
+function mgmSinama(ciftler, gfs = false) {
   const top = { ogr: 0, karma: 0 }; OGR_MODELLER.forEach(m => { top[m] = 0; });
   let n = 0; const gun = new Set();
   for (const c of ciftler) {
-    const b = mgmOgren(ciftler, c.ts - GUN); if (!b) continue;
+    const b = mgmOgren(ciftler, c.ts - GUN, gfs); if (!b) continue;
     const k = harmanDeger(c.f);
-    top.ogr += Math.abs(k - b.sapma[Math.floor(c.ts / SAAT) % 24] - c.o); top.karma += Math.abs(k - c.o);
+    top.ogr += Math.abs(harmanDeger(c.f, gfs) - b.sapma[Math.floor(c.ts / SAAT) % 24] - c.o); top.karma += Math.abs(k - c.o);
     OGR_MODELLER.forEach(m => { top[m] += Math.abs(c.f[m] - c.o); });
     n++; gun.add(Math.floor(c.ts / GUN));
   }
@@ -254,8 +256,12 @@ function istasyonlaDuzelt(hourly, karma, ist, noktaYuk, simdiS) {
   const T = mgm ? Math.exp(-Math.max(0, ist.istasyon.km - 2) / 8) * Math.exp(-Math.abs(ist.istasyon.yuk - noktaYuk) / 150) : tasimaPayi(ist.istasyon.km, ist.istasyon.yuk - noktaYuk);
   let dizi = karma.map((v, i) => {
     if (v == null || !(ist.sinama && ist.sinama.kullan && ist.bilgi)) return v;
-    if (mgm) return v - T * ist.bilgi.sapma[Math.floor(time[i] / SAAT) % 24];
     const f = Object.fromEntries(OGR_MODELLER.map(m => [m, (hourly[`temperature_2m_${m}`] || [])[i]]));
+    if (mgm) {
+      // Sapma hangi karmayla öğrenildiyse ona uygulanır; model eksikse o saat düzeltilmez
+      if (OGR_MODELLER.some(m => f[m] == null)) return v;
+      return v + T * (harmanDeger(f, ist.bilgi.gfs) - ist.bilgi.sapma[Math.floor(time[i] / SAAT) % 24] - v);
+    }
     if (OGR_MODELLER.every(m => f[m] == null)) return v;
     return v + T * (ogrenilmisDeger(ist.bilgi, f, time[i]) - v);
   });
@@ -386,15 +392,15 @@ async function mgmBilgisi(n) {
   let son = ck && ck.v;
   if (!son) { son = JSON.parse(await metinAl(DOGRULUK + "mgm-latest.json", 12000)).konumlar || {}; son = Object.fromEntries(Object.keys(son).map(k => [k, mgmOlcumleri({ konumlar: son }, k).slice(-1)[0] || null])); depo.yaz("mgmson", son); }
   const sonuc = { tur: "mgm", istasyon: n, olcum: son[n.anahtar] || null, bilgi: null, sinama: null };
-  const c = depo.oku("ogrmgm_" + n.anahtar, 12 * SAAT * 1000);
+  const c = depo.oku("ogrmgm2_" + n.anahtar, 12 * SAAT * 1000);
   if (c) return { ...sonuc, ...c.v };
   if (depo.oku("yokmgm_" + n.anahtar, SAAT * 1000)) return sonuc;
   try {
     const gunler = Array.from({ length: 21 }, (_, i) => new Date(Date.now() + 3 * SAAT * 1000 - i * GUN * 1000).toISOString().slice(0, 10));
     const [prev, ...dosya] = await Promise.all([oncekiTahmin(n, 21), ...gunler.map(g => metinAl(`${DOGRULUK}mgm/mgm-${g}.json`, 15000).then(JSON.parse).catch(() => null))]);
     const olcum = dosya.flatMap(d => mgmOlcumleri(d, n.anahtar)).sort((a, b) => a.ts - b.ts);
-    const cift = mgmEslestir(prev, olcum), v = { bilgi: mgmOgren(cift, Date.now() / 1000), sinama: mgmSinama(cift) };
-    depo.yaz("ogrmgm_" + n.anahtar, v);
+    const cift = mgmEslestir(prev, olcum), v = { bilgi: mgmOgren(cift, Date.now() / 1000, !!n.gfs), sinama: mgmSinama(cift, !!n.gfs) };
+    depo.yaz("ogrmgm2_" + n.anahtar, v);
     return { ...sonuc, ...v };
   } catch (_) { depo.yaz("yokmgm_" + n.anahtar, 1); return sonuc; }
 }

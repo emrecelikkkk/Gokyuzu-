@@ -814,7 +814,7 @@
         };
         const gunlukMin = gunlukKarma("temperature_2m_min"), gunlukMax = gunlukKarma("temperature_2m_max");
         const ogrenmeAcik = !!(ist && ist.sinama && ist.sinama.kullan) && !yedekMi;
-        if (ogrenmeAcik) models[3].tag = "ECMWF + ICON + istasyon";
+        if (ogrenmeAcik) models[3].tag = ist.bilgi && ist.bilgi.gfs ? "3 model + istasyon" : "ECMWF + ICON + istasyon";
         models[3].min24 = Math.round(gunlukMin[0] + lapseL);
         models[3].max24 = Math.round(gunlukMax[0] + lapseL);
         const best = models[3];
