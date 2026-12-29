@@ -42,6 +42,7 @@
       0: "Açık", 1: "Çoğunlukla Açık", 2: "Parçalı Bulutlu", 3: "Çok Bulutlu",
       45: "Sisli", 48: "Kırağılı Sis", 51: "Hafif Çisenti", 53: "Orta Çisenti",
       55: "Yoğun Çisenti", 56: "Donan Hafif Çisenti", 57: "Donan Yoğun Çisenti",
+      68: "Karla Karışık Yağmur",
       61: "Hafif Yağmur", 63: "Orta Yağmur", 65: "Kuvvetli Yağmur",
       66: "Donan Hafif Yağmur", 67: "Donan Kuvvetli Yağmur",
       71: "Hafif Kar", 73: "Orta Kar", 75: "Yoğun Kar", 77: "Kar Taneleri",
@@ -50,7 +51,7 @@
       95: "Gök Gürültülü Fırtına", 96: "Dolulu Fırtına", 99: "Şiddetli Dolulu Fırtına"
     };
     const getWmoText = c => WMO_TR[c] || "Değişken";
-    const isRain = c => (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
+    const isRain = c => (c >= 51 && c <= 68) || (c >= 80 && c <= 82) || c >= 95;
     const isSnow = c => (c >= 71 && c <= 77) || c === 85 || c === 86;
     const getWmoEmoji = c => isSnow(c) ? "❄️" : c >= 95 ? "⛈️" : (c === 45 || c === 48) ? "🌫️" : isRain(c) ? "🌧️" : (c === 0 || c === 1) ? "☀️" : c === 2 ? "⛅" : "☁️";
 
@@ -672,7 +673,7 @@
       }
     ];
 
-    async function loadAllWeatherData(autoName = false) {
+    async function loadAllWeatherData(autoName = false, hamKullan = false) {
       state.lastLoadOk = false;
       state.lastTryAt = Date.now();
       if (activeFetchController) {
@@ -714,20 +715,32 @@
         `&current=european_aqi,pm2_5,pm10,ozone&timezone=auto`;
 
       try {
-        const [res, scanRes, resolved, ensRes, aqRes] = await Promise.all([
-          fetchJsonWithTimeout(url, { signal }, 11000),
+        const hamAnahtar = `${lat},${lon}`;
+        const hamVar = hamKullan && state.ham && state.ham.anahtar === hamAnahtar;
+        // En yakın istasyon: öğrenme arka planda sürer; geç gelirse ekran yeni istek atmadan yeniden çizilir
+        const istP = istasyonBilgisi(lat, lon).catch(() => null);
+        const [tahmin, scanRes, resolved, ensRes, aqRes] = hamVar ? state.ham.veri : await Promise.all([
+          tahminGetir(url, lat, lon, signal),
           fetchJsonWithTimeout(scanUrl, { signal }, 11000).catch(() => null),
           autoName ? resolvePlaceName(lat, lon) : Promise.resolve(state.name),
           fetchJsonWithTimeout(ensUrl, { signal }, 11000).catch(() => null),
           fetchJsonWithTimeout(aqUrl, { signal }, 11000).catch(() => null)
         ]);
 
+        const GEC = {};
+        const istSonuc = await Promise.race([istP, new Promise(r => setTimeout(() => r(GEC), hamVar ? 5000 : 1200))]);
         if (signal.aborted) return;
+        if (!hamVar) {
+          if (ensRes) ensRes.hourly = yagisSaatiDuzelt(ensRes.hourly);
+          state.ham = { anahtar: hamAnahtar, veri: [tahmin, scanRes, resolved, ensRes, aqRes] };
+          state.lastLoadAt = Date.now();
+        }
+        const istHam = istSonuc === GEC ? null : istSonuc;
+        if (istSonuc === GEC && !hamVar) istP.then(x => { if (x && !signal.aborted && state.ham && state.ham.anahtar === hamAnahtar) loadAllWeatherData(false, true); });
+        const res = tahmin.res, yedekMi = tahmin.kaynak === "met";
+        // Öğrenilen sapma ECMWF/ICON içindir; yedek kaynağa uygulanmaz (son ölçüm düzeltmesi geçerlidir)
+        const ist = istHam && yedekMi ? { ...istHam, bilgi: null, sinama: null } : istHam;
         state.lastLoadOk = true;
-        state.lastLoadAt = Date.now();
-        // Yağış alanları "önceki saat" damgalıdır; gösterilen saate hizala (bkz. core.js)
-        res.hourly = yagisSaatiDuzelt(res.hourly);
-        if (ensRes) ensRes.hourly = yagisSaatiDuzelt(ensRes.hourly);
         state.tz = res.timezone || undefined;
 
         if (autoName && resolved) {
@@ -742,11 +755,16 @@
         const altDiffM = hasGpsAlt ? yuk.farkM : 0;
         const lapseL = yuk.delta;
 
-        const updatedAt = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+        const updatedAt = new Date(tahmin.at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
         const elevLabel = hasGpsAlt
           ? `GPS rakım ${state.gpsAltitude} m (model ${modelElevationM} m)`
           : `rakım ${modelElevationM} m`;
         document.getElementById("locationMeta").textContent = `${lat.toFixed(2)}°K, ${lon.toFixed(2)}°D · ${elevLabel} · ${updatedAt} güncellendi`;
+        const kaynakNotu = document.getElementById("kaynakNotu");
+        kaynakNotu.textContent = yedekMi
+          ? "🛟 Ana veri kaynağına ulaşılamadı; tahmin yedek kaynaktan (MET Norway). Yağış olasılığı yok, bugünün Y/D değerleri kalan saatlere ait."
+          : tahmin.kaynak === "kayit" ? `🛟 Ana veri kaynağına ulaşılamadı; saat ${updatedAt} tarihli kayıtlı tahmin gösteriliyor.` : "";
+        kaynakNotu.classList.toggle("show", tahmin.kaynak !== "ana");
 
         const defs = [
           { key: "ecmwf_ifs025", name: "ECMWF", tag: "Avrupa", color: "#a78bfa" },
@@ -770,13 +788,18 @@
             min24: Math.round((res.daily[`temperature_2m_min${s}`] || res.daily.temperature_2m_min)[0] + lapseL),
             max24: Math.round((res.daily[`temperature_2m_max${s}`] || res.daily.temperature_2m_max)[0] + lapseL),
             prec24: +Number((res.daily[`precipitation_sum${s}`] || res.daily.precipitation_sum)[0] ?? 0).toFixed(1),
-            prob24: Math.round((res.daily[`precipitation_probability_max${s}`] || res.daily.precipitation_probability_max)[0] ?? 0)
+            prob24: (p => (p == null ? null : Math.round(p)))((res.daily[`precipitation_probability_max${s}`] || res.daily.precipitation_probability_max || [])[0])
           };
         });
 
         const core = models.slice(0, 3);
         // Karma sıcaklık: ECMWF + ICON harmanı (yalnız ICON'a bağımlı best_match yerine; bkz. core.js)
-        const karmaTemp = karmaAgirlikliDeger({ ecmwf: models[0].temp, icon: models[2].temp });
+        // Üstüne: yakın istasyondan öğrenilen sapma ve son ölçüm (bkz. istasyon.js)
+        const bestSaat = res.hourly.temperature_2m_best_match || res.hourly.temperature_2m || [];
+        const hamKarma = (karmaDizi(res.hourly, "temperature_2m") || bestSaat).map((v, i) => (v != null ? v : bestSaat[i] ?? null));
+        const duz = istasyonlaDuzelt(res.hourly, hamKarma, ist, modelElevationM, Date.now() / 1000);
+        const harman = karmaAgirlikliDeger({ ecmwf: models[0].temp, icon: models[2].temp });
+        const karmaTemp = harman == null ? null : Math.round((harman + duz.simdiFark) * 10) / 10;
         if (karmaTemp != null) {
           // Hissedilen sıcaklık da aynı kaymayla güncellenir
           models[3].app = Math.round(models[3].app + (karmaTemp - models[3].temp));
@@ -786,9 +809,12 @@
         const gunlukKarma = base => {
           const k = karmaDizi(res.daily, base);
           const b = res.daily[`${base}_best_match`] || res.daily[base] || [];
-          return b.map((v, i) => (k && k[i] != null ? k[i] : v));
+          const tur = base.endsWith("max") ? "max" : "min";
+          return b.map((v, i) => gunlukKaydir(res.hourly.time || [], hamKarma, duz.dizi, (res.daily.time || [])[i], k && k[i] != null ? k[i] : v, tur));
         };
         const gunlukMin = gunlukKarma("temperature_2m_min"), gunlukMax = gunlukKarma("temperature_2m_max");
+        const ogrenmeAcik = !!(ist && ist.sinama && ist.sinama.kullan) && !yedekMi;
+        if (ogrenmeAcik) models[3].tag = "ECMWF + ICON + istasyon";
         models[3].min24 = Math.round(gunlukMin[0] + lapseL);
         models[3].max24 = Math.round(gunlukMax[0] + lapseL);
         const best = models[3];
@@ -842,8 +868,9 @@
 
         // 0°C İzotermi Yüksekliği & Kar Örtüsü Üzerine Yağmur (Rain-on-Snow) Analizi
         const flArr = res.hourly.freezing_level_height_best_match || res.hourly.freezing_level_height || [];
-        const currentFreezingM = Math.round(Number(flArr[nowIdx] ?? 2000));
-        const freezingDiffM = currentFreezingM - effectiveElevationM;
+        // Veri yoksa değer uydurulmaz: ekranda "—" görünür, kar/yağmur sınırı uyarısı verilmez
+        const currentFreezingM = flArr[nowIdx] == null ? null : Math.round(Number(flArr[nowIdx]));
+        const freezingDiffM = currentFreezingM == null ? Infinity : currentFreezingM - effectiveElevationM;
         const hasPrecipNowOrSoon = isRain(best.code) || isSnow(best.code) || best.prob24 >= 45 || best.prec24 >= 1.5;
         const snowPhaseRisk = hasPrecipNowOrSoon && freezingDiffM <= 300;
         // Yüzey sıcaklığı da donma eşiğinde olmalı (aksi halde çisenti/yağmur "kar" olarak gösterilmez)
@@ -890,8 +917,7 @@
 
         // 12 saatlik şerit (hero ile aynı saatlik veriden)
         // Şerit sıcaklıkları da aynı harman (eksik saatlerde best_match'e düşer)
-        const karmaSaat = karmaDizi(res.hourly, "temperature_2m");
-        const bestSaat = res.hourly.temperature_2m_best_match || res.hourly.temperature_2m || [];
+        const karmaSaat = duz.dizi;
         const karmaHourly = karmaSaat
           ? { ...res.hourly, temperature_2m_best_match: karmaSaat.map((v, i) => (v != null ? v : bestSaat[i])) }
           : res.hourly;
@@ -908,21 +934,21 @@
             <div class="hs-s">${Number.isFinite(x.sicaklik) ? x.sicaklik + "°" : "—"}</div>
           </div>`).join("");
         const yagisCum = yagisCumlesi(yagisPenceresi(serit));
-        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit) + (yagisCum ? " " + yagisCum : "");
-        document.getElementById("stripNote").textContent = `Yağış %, modelin olasılık tahminidir ve doğrulama aşamasındadır. Bugün toplam yağış: ${best.prec24} mm.`;
+        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit) + "." + (yagisCum ? " " + yagisCum : "");
+        document.getElementById("stripNote").textContent = `${yedekMi ? "Yedek kaynakta yağış olasılığı yok, yalnızca miktar gösterilir." : "Yağış %, modelin olasılık tahminidir."} Bugün toplam yağış: ${best.prec24} mm.`;
 
         // Hero & Özet
         document.getElementById("heroTemp").textContent = `${Math.round(effectiveTemp)}°`;
         document.getElementById("heroCond").textContent = `${heroSimgesi(heroKod, isDayNow, getWmoEmoji(heroKod))} ${getWmoText(heroKod)}`;
-        document.getElementById("heroSub").textContent = `Hissedilen ${best.app}° • Y: ${best.max24}° D: ${best.min24}° • Modeller ${modelLo}° ~ ${modelHi}°`;
+        document.getElementById("heroSub").textContent = `Hissedilen ${best.app}° • Y: ${best.max24}° D: ${best.min24}°${yedekMi ? "" : ` • Modeller ${modelLo}° ~ ${modelHi}°`}`;
         document.getElementById("hybridTempVal").textContent = `${best.temp}°`;
-        document.getElementById("hybridConsistencyText").textContent = `Uyum İndeksi (sezgisel) %${score}`;
-        document.getElementById("heroFreezingPill").textContent = `0°C İzotermi: ${currentFreezingM} m`;
+        document.getElementById("hybridConsistencyText").textContent = yedekMi ? "Tek kaynak: MET Norway" : `Uyum İndeksi (sezgisel) %${score}`;
+        document.getElementById("heroFreezingPill").textContent = `0°C İzotermi: ${currentFreezingM ?? "—"} m`;
 
         const catKey = (isSnow(best.code) || strongSnowPhase) ? "snow"
           : effectiveTemp <= 2 ? "cold"
           : best.wind >= 35 ? "wind"
-          : (best.prec24 >= 3 || rainOnSnowRisk) ? "rain"
+          : (best.prec24 >= 3 || rainOnSnowRisk || isRain(heroKod)) ? "rain"
           : effectiveTemp >= 32 ? "hot"
           : "mild";
         state.lastCatKey = catKey;
@@ -963,6 +989,7 @@
 
         // Saatlik Spaghetti Sıcaklık Eğrisi
         renderTempCurve(karmaHourly, nowIdx, { lapse: lapseL, members: alignedTemp });
+        renderIstasyon(ist, ogrenmeAcik);
 
         // CAPE ve Görüş Mesafesi + Günlük Yaşam Kartları
         // Gösterge ile şerit aynı kaynaktan okunsun: şeritteki şimdiki saat (saatlik veri).
@@ -994,7 +1021,7 @@
         const walkStatus = rainOnSnowRisk
           ? { label: "Su Birikintisi / Çamur", cls: "badge-bad", sub: `Kar erimesi + ${best.prec24} mm yağış` }
           : (isRain(best.code) || isSnow(best.code) || snowPhaseRisk)
-          ? { label: "Şemsiye / Tedbir", cls: "badge-warn", sub: `Yağış %${best.prob24}` }
+          ? { label: "Şemsiye / Tedbir", cls: "badge-warn", sub: best.prob24 == null ? `Bugün ${best.prec24} mm` : `Yağış %${best.prob24}` }
           : windVal >= 35 ? { label: "Rüzgarlı", cls: "badge-warn", sub: `${windVal} km/sa rüzgar` }
           : { label: "Çok Uygun", cls: "badge-good", sub: "Açık hava keyfi" };
 
@@ -1020,7 +1047,9 @@
           </div>
         `;
 
-        const capeStatus = capeMax24 >= 800
+        const capeVar = (res.hourly.cape_best_match || res.hourly.cape || []).some(v => v != null);
+        const capeStatus = !capeVar ? { label: "Veri yok", cls: "badge-warn", sub: "CAPE verisi alınamadı" }
+          : capeMax24 >= 800
           ? { label: "Yüksek Kararsızlık", cls: "badge-bad", sub: `24s Tepe: ${capeMax24} J/kg • Sağanak potansiyeli yüksek` }
           : capeMax24 >= 300
           ? { label: "Orta Konveksiyon", cls: "badge-warn", sub: `Anlık ${capeNow} • 24s Tepe: ${capeMax24} J/kg` }
@@ -1133,28 +1162,28 @@
         document.getElementById("humidityBadge").textContent = `Nem %${humidVal}`;
         document.getElementById("dewPointBig").textContent = `${dewVal}°`;
         const spreadDew = +(effectiveTemp - dewVal).toFixed(1);
-        document.getElementById("freezingLevelDesc").textContent = `0°C İzotermi: ${currentFreezingM} m (Rakım ${freezingDiffM >= 0 ? "+" : ""}${freezingDiffM} m)`;
+        document.getElementById("freezingLevelDesc").textContent = currentFreezingM == null ? "0°C İzotermi: veri yok" : `0°C İzotermi: ${currentFreezingM} m (Rakım ${freezingDiffM >= 0 ? "+" : ""}${freezingDiffM} m)`;
         document.getElementById("frostRiskDesc").textContent = rainOnSnowRisk
           ? `Model kar örtüsü ~${snowDepthCm} cm (doğrulanmadı) • erime riski`
           : strongSnowPhase
           ? "Kar / sulu kar sınırı nokta rakımında!"
           : effectiveTemp <= 0 ? "Donma eşiği altında • Buzlanma aktif"
           : spreadDew <= 2 ? `Çiy farkı ${spreadDew}°C • Sis/yoğuşma riski`
-          : `Çiy farkı ${spreadDew}°C${snowDepthCm > 0 ? ` • Kar ${snowDepthCm} cm` : " • Kuru yüzey"}`;
+          : `Çiy farkı ${spreadDew}°C${snowDepthCm > 0 ? ` • Kar ${snowDepthCm} cm` : isRain(heroKod) ? " • Islak yüzey" : " • Kuru yüzey"}`;
         document.getElementById("frostEmoji").textContent = rainOnSnowRisk ? "🌊" : (effectiveTemp <= 0 || strongSnowPhase) ? "🧊" : spreadDew <= 2 ? "🌫️" : "💧";
 
         // Konsensüs & Modeller
-        document.getElementById("consensusScoreLine").textContent = `Uyum Skoru %${score}`;
-        document.getElementById("agreementBar").style.width = `${score}%`;
+        document.getElementById("consensusScoreLine").textContent = yedekMi ? "Uyum Skoru —" : `Uyum Skoru %${score}`;
+        document.getElementById("agreementBar").style.width = yedekMi ? "0%" : `${score}%`;
         document.getElementById("reliableSummaryText").textContent =
-          `Modeller arası anlık fark ${tempSpread}°C, 24s yağış farkı ${precSpread} mm, zirve zaman kayması ${phaseSpreadHours} saat.`;
+          yedekMi ? "Yedek kaynakta tek tahmin var; model karşılaştırması yapılamıyor." : `Modeller arası anlık fark ${tempSpread}°C, 24s yağış farkı ${precSpread} mm, zirve zaman kayması ${phaseSpreadHours} saat.`;
 
-        document.getElementById("modelsGrid").innerHTML = models.map(m => `
+        document.getElementById("modelsGrid").innerHTML = (yedekMi ? [{ ...best, name: "MET Norway", tag: "yedek kaynak" }] : models).map(m => `
           <div class="model-row ${m.cons ? "consensus-row" : ""}">
             <div class="m-ident"><span class="m-dot" style="background:${m.color};"></span><span>${m.name}</span><span class="m-tag">${m.tag}</span></div>
             <div class="m-temp-cell">${m.temp}°C</div>
             <div class="m-cond-cell">${getWmoText(m.code)} · ${m.min24}°/${m.max24}°</div>
-            <div class="m-rain-cell">💧 ${m.prec24} mm (%${m.prob24})</div>
+            <div class="m-rain-cell">💧 ${m.prec24} mm${m.prob24 == null ? "" : ` (%${m.prob24})`}</div>
             <div class="m-meta-cell">💨 <b>${m.wind}</b> km/sa · ${m.pressMsl} hPa</div>
           </div>
         `).join("");
@@ -1174,7 +1203,7 @@
           return `<div class="daily-row">
             <div><b>${lbl}</b></div>
             <div style="color:#cbd5e1;">${getWmoText(codes[i])}</div>
-            <div style="color:#38bdf8;">💧 %${dProbs[i] ?? 0}</div>
+            <div style="color:#38bdf8;">💧 ${dProbs && dProbs[i] != null ? `%${dProbs[i]}` : `${+Number((res.daily.precipitation_sum_best_match || res.daily.precipitation_sum || [])[i] ?? 0).toFixed(1)} mm`}</div>
             <div class="daily-temps"><span>${Math.round(mins[i])}°</span><div class="temp-bar-wrap"><div class="temp-bar-fill" style="left:${left}%;width:${w}%;"></div></div><b>${Math.round(maxs[i])}°</b></div>
           </div>`;
         }).join("") + `<div class="daily-note">Yalnızca 1–3 günlük tahminler gösterilir. Daha uzun vadeli tahminler kış aylarında güvenilirliği düşük olduğu için gizlenmiştir.</div>`;
@@ -1189,6 +1218,8 @@
               <div style="font-size:0.72rem;color:#cbd5e1;">${getWmoText(d.current.weather_code)}</div>
             </div>`;
           }).join("");
+        } else {
+          document.getElementById("scanGrid").innerHTML = `<div class="daily-note">Çevre verisi şu an alınamadı.</div>`;
         }
       } catch (err) {
         if (err && err.name === "AbortError") return;
@@ -1198,6 +1229,25 @@
           : `⚠️ Hava verileri alınamadı. İnternet bağlantısını kontrol edip tekrar deneyin. (${(err && err.message) || "bilinmeyen hata"})`;
         errBanner.classList.add("show");
       }
+    }
+
+    // En yakın istasyon: son ölçüm ve geçmiş isabet
+    function renderIstasyon(ist, acik) {
+      const el = document.getElementById("istasyonKutu");
+      el.classList.toggle("show", !!ist);
+      if (!ist) return;
+      const s = ist.istasyon, o = ist.olcum, d = v => v.toFixed(1).replace(".", ",") + "°";
+      const taze = o && Date.now() / 1000 - o.ts < 7 * 3600;
+      let html = `<div class="ist-bas">🎯 ${escHtml(s.ad)}${ist.tur === "mgm" ? "" : " istasyonu"} <span>${s.km < 1 ? "yanı başında" : Math.round(s.km) + " km uzakta"}</span></div>`;
+      if (taze) html += `<div class="ist-satir">Son ölçüm (${fmtTime(o.ts * 1000, state.tz)}): <b>${String(o.t).replace(".", ",")}°</b> • ilk saatlerin tahmini buna göre düzeltilir</div>`;
+      if (ist.sinama) {
+        const h = ist.sinama.hata, enk = Math.max(h.ogr, h.karma, h.ecmwf_ifs025, h.icon_seamless, h.gfs_seamless);
+        const satir = [["Gökyüzü", acik ? h.ogr : h.karma, 1], ["ECMWF", h.ecmwf_ifs025], ["ICON", h.icon_seamless], ["GFS", h.gfs_seamless]];
+        html += `<div class="ist-satir">Bir gün önceden sıcaklık tahmininin ortalama hatası (son ${ist.sinama.gun} gün, ${ist.sinama.n} ölçüm). Kısa çubuk daha iyi.</div>`;
+        html += satir.map(([ad, v, biz]) => `<div class="ist-cubuk ${biz ? "biz" : ""}"><span>${ad}</span><i><u style="width:${Math.round(v / enk * 100)}%"></u></i><b>${d(v)}</b></div>`).join("");
+        html += `<div class="ist-satir ist-kucuk">${acik ? `İstasyondan öğrenme açık; kapalıyken hata ${d(h.karma)} olurdu.${ist.tur === "mgm" ? " Ölçümler Doğruluk deposundaki MGM kayıtlarından." : ""}` : "Burada öğrenme sabit harmandan iyi çıkmadı, kullanılmıyor."}</div>`;
+      }
+      el.innerHTML = html;
     }
 
     document.getElementById("retryWeatherBtn").addEventListener("click", () => loadAllWeatherData(false));
@@ -1258,6 +1308,8 @@
         <path d="${dBest}" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
         ${dots}
       `;
+      // Yazılar SVG dışında: grafik yatayda esnediği için içeride bozulurlardı
+      document.getElementById("curveLabels").innerHTML = pts.map(p => `<div><b>${Math.round(p.temp)}°</b>${escHtml(p.hour)}</div>`).join("");
     }
 
     // Radar Harita

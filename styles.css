@@ -590,3 +590,22 @@ body[data-theme="snow"] .hero-temp { text-shadow: 0 2px 14px rgba(186, 230, 253,
 }
 
 .hs-r { font-size: 0.62rem; color: var(--text-muted); min-height: 1em; }
+
+/* Yedek kaynak notu, istasyon kutusu, grafik yazıları */
+.kaynak-notu { display: none; margin-bottom: 10px; padding: 10px 14px; border-radius: 14px; font-size: 0.8rem; color: #fde68a; background: rgba(120, 83, 9, 0.35); border: 1px solid rgba(251, 191, 36, 0.35); }
+.kaynak-notu.show { display: block; }
+.istasyon-kutu { display: none; margin-bottom: 12px; padding: 12px; border-radius: 14px; background: rgba(9, 17, 32, 0.5); border: 1px solid var(--card-border); }
+.istasyon-kutu.show { display: block; }
+.ist-bas { font-size: 0.85rem; font-weight: 700; color: #f8fafc; }
+.ist-bas span { font-weight: 500; color: var(--text-muted); font-size: 0.75rem; margin-left: 4px; }
+.ist-satir { font-size: 0.77rem; color: #cbd5e1; margin: 4px 0; }
+.ist-kucuk { color: var(--text-muted); font-size: 0.73rem; margin-bottom: 0; }
+.ist-cubuk { display: grid; grid-template-columns: 64px 1fr 38px; align-items: center; gap: 8px; font-size: 0.77rem; color: #cbd5e1; margin: 5px 0; }
+.ist-cubuk i { display: block; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.ist-cubuk u { display: block; height: 100%; border-radius: 4px; background: #64748b; }
+.ist-cubuk b { text-align: right; }
+.ist-cubuk.biz { color: #f8fafc; font-weight: 700; }
+.ist-cubuk.biz u { background: var(--accent); }
+.curve-labels { display: grid; grid-template-columns: repeat(12, 1fr); text-align: center; font-size: 0.7rem; color: var(--text-muted); }
+.curve-labels b { display: block; font-size: 0.84rem; color: #f8fafc; }
+.app-footer a { color: #7dd3fc; }

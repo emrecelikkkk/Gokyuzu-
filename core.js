@@ -28,15 +28,17 @@
     function nearTermSummary(precArr, probArr, startIdx, hours = 2, threshold = 40) {
       const idx = Array.from({ length: hours }, (_, k) => startIdx + k).filter(i => i < precArr.length);
       if (!idx.length) return null;
+      const probVar = idx.some(i => probArr[i] != null); // yedek kaynakta olasılık yoktur: karar miktardan verilir
       const probs = idx.map(i => Number(probArr[i] ?? 0));
       const precs = idx.map(i => Number(precArr[i] ?? 0));
       const sum = +precs.reduce((a, b) => a + b, 0).toFixed(1);
-      const maxProb = Math.round(Math.max(...probs));
-      const onset = probs.findIndex(p => p >= threshold); // -1: yok, 0: ilk saat, k: k saat sonra
+      const maxProb = probVar ? Math.round(Math.max(...probs)) : null;
+      const onset = probVar ? probs.findIndex(p => p >= threshold) : precs.findIndex(p => p >= 0.2); // -1: yok, 0: ilk saat, k: k saat sonra
       return { sum, maxProb, onset, hours, threshold };
     }
     function describeNearTerm(s) {
       if (!s) return "Sonraki saatler için veri yok";
+      if (s.maxProb == null) return s.onset >= 0 ? `Yağış bekleniyor (${s.sum} mm / ${s.hours} sa)` : `Sonraki ${s.hours} saatte belirgin yağış beklenmiyor`;
       if (s.onset === 0) return `Yağış bekleniyor (olasılık %${s.maxProb}, ${s.sum} mm / ${s.hours} sa)`;
       if (s.onset > 0) return `${s.onset} saat sonra yağış olasılığı %${s.threshold} üzerine çıkıyor (${s.sum} mm / ${s.hours} sa)`;
       return `Sonraki ${s.hours} saatte belirgin yağış beklenmiyor (en yüksek olasılık %${s.maxProb})`;
@@ -312,6 +314,7 @@ function saatSimgesi(code, isDay) {
   if (c === 3) return "☁️";
   if (c === 45 || c === 48) return "🌫️";
   if ([71, 73, 75, 77, 85, 86].includes(c)) return "❄️";
+  if (c === 68) return "🌨️";
   if (c >= 95) return "⛈️";
   if ([51, 53, 55, 56, 57].includes(c)) return "🌦️";
   if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return "🌧️";
@@ -364,7 +367,7 @@ function onOnRiviBasligi(serit) {
   const yagisVar = maxP >= 40 || toplamMm >= 0.5;
   let cumle;
   if (!yagisVar) cumle = "Önümüzdeki 12 saatte yağış beklenmiyor";
-  else cumle = `Önümüzdeki 12 saatte ${karVar ? "kar" : "yağış"} olası (en yüksek %${maxP})`;
+  else cumle = `Önümüzdeki 12 saatte ${karVar ? "kar" : "yağış"} olası${maxP > 0 ? ` (en yüksek %${maxP})` : ""}`;
   return `${cumle}, en düşük ${minT}°C`;
 }
 
