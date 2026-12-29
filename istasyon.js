@@ -89,7 +89,7 @@ function yakinIstasyonlar(lat, lon, n = 3, enCokKm = 80) {
 }
 // Ölçümün bu noktaya ne kadar taşınacağı (0–1): uzaklık ve yükseklik farkı arttıkça azalır.
 // Kahramanmaraş'ta ölçüldü (Aralık 2026, 96 merkez ölçümü): 5,5 km ötedeki havalimanının son ölçümü
-// 0,4 payla merkezin hatasını 1,47'den 1,35 °C'ye indirdi; 0,74 payla kazanç kayboldu (1,42).
+// 0,4 payla merkezin hatasını 1,47'den 1,25 °C'ye indirdi; payı 0,74'e çıkarmak ek kazanç vermedi (1,24).
 function tasimaPayi(km, yukFark) {
   return Math.exp(-km / 15) * Math.exp(-Math.abs(yukFark || 0) / 150);
 }
@@ -191,7 +191,7 @@ function gecmisSinama(ciftler) {
 // ---- Doğruluk deposundaki MGM merkez ölçümleri ----
 // Günde ~8 ölçüm vardır; bu yüzden ECMWF+ICON harmanının tek sapması öğrenilir (saate göre çok yumuşak).
 // Sınama (yürüyen, 16–28 Aralık 2026, 56 ölçüm): harman 1,41 °C → öğrenmeyle 1,13 → ~3 saatlik ölçümle 0,77.
-// Aynı sınamada havalimanından öğrenmek merkezi kötüleştirdi (1,25 → 1,40); o yüzden merkezde kullanılmaz.
+// Aynı sınamada havalimanından öğrenmek merkezi kötüleştirdi (1,25 → 1,34); o yüzden merkezde kullanılmaz.
 const MGM_NOKTA = [
   { ad: "Kahramanmaraş Merkez (MGM)", anahtar: "Kahramanmaras", lat: 37.5858, lon: 36.9371, yuk: 572, enCokKm: 10 },
   { ad: "İstanbul Bakırköy (MGM)", anahtar: "Istanbul", lat: 40.98, lon: 28.87, yuk: 20, enCokKm: 10 },

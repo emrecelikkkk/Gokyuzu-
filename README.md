@@ -47,6 +47,7 @@ npm test
 
 - **Arka plan bildirimi yok:** 2 saatlik bildirimler yalnızca uygulama açıkken çalışır. Sekme kapalıyken bildirim için sunucu tarafı Web Push gerekir; bu depoda yoktur.
 - **Resmi uyarılar:** Bu uygulama resmi değildir. Resmi uyarılar için [MGM](https://www.mgm.gov.tr/) kontrol edin.
+- **Yağış henüz kalibre edilmedi:** 12–28 Aralık 2026 havalimanı raporlarında 6 saatlik 67 pencerenin yalnızca 11'i yağışlıydı; model seçimi için az. ICON 11 yağışın 9'unu yakaladı, 6 kez boşa yağış dedi, toplamı 37 mm verdi (ölçülen 19 mm)
 - **Kalibre değil:** "Uyum İndeksi" sezgisel bir göstergedir, istatistiksel bir olasılık değildir.
 - **Yükseklik düzeltmesi:** Kış inversiyonlarında kuru adyabatik yaklaşım hataya açıktır.
 - 
