@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
 const ctx = { Date }; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -281,6 +281,12 @@ const kuru = { sum: 0.1, maxProb: 30, onset: -1, hours: 2, threshold: 40 };
 t('drizzle now + dry-looking hours -> light rain, not "beklenmiyor"', () => { const x = F.kisaYakinTakip(kuru, 86, true); assert.ok(x.includes('hafif yağış olası') && !x.includes('beklenmiyor'), x); });
 t('strong ensemble signal alone also avoids "beklenmiyor"', () => assert.ok(!F.kisaYakinTakip(kuru, 86).includes('beklenmiyor')));
 t('really dry stays dry', () => assert.ok(F.kisaYakinTakip({ ...kuru, sum: 0 }, 5, false).includes('yağış beklenmiyor')));
+
+// Erzurum, 29 Aralık: gece 01–03 karı özet cümlesinde yoktu
+const mmSerit = a => a.map((mm, i) => ({ zaman: String((22 + i) % 24).padStart(2, '0') + ':00', mm }));
+t('all wet spells are in the sentence', () => assert.strictEqual(F.yagisCumlesi(F.yagisPenceresi(mmSerit([0, 0, 0, .3, .7, .2, 0, 0, .1, .9, .9, .8]))), 'Yağış 01:00–03:00 ve 06:00–09:00 arası, toplam ~3,9 mm bekleniyor.'));
+t('single spell sentence unchanged', () => assert.strictEqual(F.yagisCumlesi(F.yagisPenceresi(mmSerit([.1, .1, 0]))), 'Yağış 22:00–23:00 arası, toplam ~0,2 mm bekleniyor.'));
+t('three spells are summarised as intermittent', () => assert.strictEqual(F.yagisCumlesi(F.yagisPenceresi(mmSerit([.1, 0, .2, 0, .3]))), 'Yağış 22:00–02:00 arası aralıklı, toplam ~0,6 mm bekleniyor.'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

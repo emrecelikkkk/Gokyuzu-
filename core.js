@@ -480,12 +480,14 @@ function karmaDizi(hourly, base, agirlik) {
 
 // ---- Yağış penceresi: ardışık yağışlı saatlerin başlangıcı, bitişi ve toplamı ----
 // Girdi: saatlik şerit öğeleri ({zaman, mm}). esikMm altındaki saatler yağışsız sayılır.
-// En uzun ardışık yağışlı dilimi döndürür; yoksa null.
+// En uzun ardışık yağışlı dilimi döndürür; dilimler: bütün yağışlı dilimler (zaman sırasıyla). Yağış yoksa null.
 function yagisPenceresi(serit, esikMm) {
   const esik = esikMm == null ? 0.1 : esikMm;
   if (!Array.isArray(serit) || !serit.length) return null;
   let bas = -1, son = -1, top = 0, en = null;
+  const hepsi = [];
   const kapat = () => {
+    if (bas >= 0) hepsi.push({ bas, son, top });
     if (bas >= 0 && (!en || son - bas > en.son - en.bas)) en = { bas, son, top };
     bas = -1;
   };
@@ -503,14 +505,20 @@ function yagisPenceresi(serit, esikMm) {
     bitis: serit[en.son].zaman,
     toplamMm: Math.round(en.top * 10) / 10,
     saatSayisi: en.son - en.bas + 1,
+    dilimler: hepsi.map(d => ({ baslangic: serit[d.bas].zaman, bitis: serit[d.son].zaman })),
+    genelToplamMm: Math.round(hepsi.reduce((t, d) => t + d.top, 0) * 10) / 10,
   };
 }
 
 // Kullanıcıya gösterilecek tek cümle. Yağış yoksa boş metin.
 function yagisCumlesi(p) {
   if (!p) return "";
-  const aralik = p.baslangic === p.bitis ? `${p.baslangic} civarı` : `${p.baslangic}–${p.bitis} arası`;
-  return `Yağış ${aralik}, toplam ~${String(p.toplamMm).replace(".", ",")} mm bekleniyor.`;
+  const d = p.dilimler || [p], yaz = x => (x.baslangic === x.bitis ? x.baslangic : `${x.baslangic}–${x.bitis}`);
+  const son = d[d.length - 1];
+  // İki dilim ayrı ayrı yazılır; daha fazlası "aralıklı" diye özetlenir. Toplam her zaman bütün dilimleri kapsar.
+  const aralik = d.length > 2 ? `${d[0].baslangic}–${son.bitis} arası aralıklı`
+    : d.map(yaz).join(" ve ") + (son.baslangic === son.bitis ? " civarı" : " arası");
+  return `Yağış ${aralik}, toplam ~${String(p.genelToplamMm ?? p.toplamMm).replace(".", ",")} mm bekleniyor.`;
 }
 
 // Sonraki n saatin ortalama yağış hızı (mm/sa). Veri yoksa null.

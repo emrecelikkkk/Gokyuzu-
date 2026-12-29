@@ -1037,6 +1037,9 @@
           : (isRain(best.code) || isSnow(best.code) || snowPhaseRisk)
           ? { label: "Şemsiye / Tedbir", cls: "badge-warn", sub: best.prob24 == null ? `Bugün ${best.prec24} mm` : `Yağış %${best.prob24}` }
           : windVal >= 35 ? { label: "Rüzgarlı", cls: "badge-warn", sub: `${windVal} km/sa rüzgar` }
+          : (visClass === "fog" || best.code === 45 || best.code === 48) ? { label: "Sisli", cls: "badge-warn", sub: "Görüş düşük olabilir" }
+          : Number(best.app) <= 0 ? { label: "Çok Soğuk", cls: "badge-warn", sub: `Hissedilen ${best.app}°` }
+          : Number(best.app) >= 35 ? { label: "Çok Sıcak", cls: "badge-warn", sub: `Hissedilen ${best.app}°` }
           : { label: "Çok Uygun", cls: "badge-good", sub: "Açık hava keyfi" };
 
         const roadStatus = rainOnSnowRisk
