@@ -1,6 +1,6 @@
 // Uygulama kabuğu önbelleği. Canlı hava verisi, radar ve harita karoları ASLA önbelleğe alınmaz
 // (eski veriyi sessizce göstermemek için). Yalnızca aynı kökenden gelen dosyalar tutulur.
-const CACHE = 'hava-radar-shell-v5';
+const CACHE = 'hava-radar-shell-v6';
 const SHELL = ['./', './index.html', './styles.css', './core.js', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

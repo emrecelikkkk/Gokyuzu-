@@ -302,7 +302,7 @@
     // Sürüm kontrolü: core.js eski kalmışsa hangi fonksiyonun eksik olduğunu gösterir
     (function () {
       var gerekli = ["tutarliYagisKodu", "kisaYakinTakip", "onOnRiviBasligi", "saatlikSerit", "mmEtiket",
-                     "filterAdviceMsgs", "sunTimesUTC", "themeFor", "sahneSvg", "visibilityClass"];
+                     "filterAdviceMsgs", "sunTimesUTC", "themeFor", "sahneSvg", "visibilityClass", "yagisSaatiDuzelt"];
       var eksik = gerekli.filter(function (f) { return typeof window[f] !== "function"; });
       if (eksik.length) {
         var b = document.getElementById("netErrorBanner");

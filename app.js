@@ -723,6 +723,10 @@
 
         if (signal.aborted) return;
         state.lastLoadOk = true;
+        state.lastLoadAt = Date.now();
+        // Yağış alanları "önceki saat" damgalıdır; gösterilen saate hizala (bkz. core.js)
+        res.hourly = yagisSaatiDuzelt(res.hourly);
+        if (ensRes) ensRes.hourly = yagisSaatiDuzelt(ensRes.hourly);
         state.tz = res.timezone || undefined;
 
         if (autoName && resolved) {
@@ -747,7 +751,7 @@
           { key: "ecmwf_ifs025", name: "ECMWF", tag: "Avrupa", color: "#a78bfa" },
           { key: "gfs_seamless", name: "GFS", tag: "ABD", color: "#fb923c" },
           { key: "icon_seamless", name: "ICON", tag: "Almanya", color: "#34d399" },
-          { key: "best_match", name: "Karma", tag: "ECMWF ağırlıklı harman", color: "#38bdf8", cons: true }
+          { key: "best_match", name: "Karma", tag: "ECMWF + ICON harmanı", color: "#38bdf8", cons: true }
         ];
 
         const models = defs.map(d => {
@@ -770,9 +774,22 @@
         });
 
         const core = models.slice(0, 3);
-        // Karma sıcaklık: ECMWF/GFS/ICON ağırlıklı harmanı (ICON'a bağımlı best_match yerine; bkz. core.js)
-        const karmaTemp = karmaAgirlikliDeger({ ecmwf: models[0].temp, gfs: models[1].temp, icon: models[2].temp });
-        if (karmaTemp != null) models[3].temp = karmaTemp;
+        // Karma sıcaklık: ECMWF + ICON harmanı (yalnız ICON'a bağımlı best_match yerine; bkz. core.js)
+        const karmaTemp = karmaAgirlikliDeger({ ecmwf: models[0].temp, icon: models[2].temp });
+        if (karmaTemp != null) {
+          // Hissedilen sıcaklık da aynı kaymayla güncellenir
+          models[3].app = Math.round(models[3].app + (karmaTemp - models[3].temp));
+          models[3].temp = karmaTemp;
+        }
+        // Günlük en yüksek/en düşük de aynı harmandan (eksik günde best_match)
+        const gunlukKarma = base => {
+          const k = karmaDizi(res.daily, base);
+          const b = res.daily[`${base}_best_match`] || res.daily[base] || [];
+          return b.map((v, i) => (k && k[i] != null ? k[i] : v));
+        };
+        const gunlukMin = gunlukKarma("temperature_2m_min"), gunlukMax = gunlukKarma("temperature_2m_max");
+        models[3].min24 = Math.round(gunlukMin[0] + lapseL);
+        models[3].max24 = Math.round(gunlukMax[0] + lapseL);
         const best = models[3];
         const tempSpread = +(Math.max(...core.map(m => m.temp)) - Math.min(...core.map(m => m.temp))).toFixed(1);
         const precSpread = +(Math.max(...core.map(m => m.prec24)) - Math.min(...core.map(m => m.prec24))).toFixed(1);
@@ -821,9 +838,6 @@
         }
 
         state.weatherCode = best.code;
-        state.isDay = res.current.is_day_best_match ?? res.current.is_day ?? 1;
-        state.themeKey = themeFor(best.code, state.isDay);
-        applyTheme(state.themeKey);
 
         // 0°C İzotermi Yüksekliği & Kar Örtüsü Üzerine Yağmur (Rain-on-Snow) Analizi
         const flArr = res.hourly.freezing_level_height_best_match || res.hourly.freezing_level_height || [];
@@ -868,6 +882,10 @@
           return ms >= sun.rise && ms <= sun.set;
         };
         const isDayNow = isDayAt(Date.now());
+        // Arka plan sahnesi, ekranda yazan durumla aynı kod ve gündüz/gece bilgisini kullanır
+        state.isDay = isDayNow ? 1 : 0;
+        state.themeKey = themeFor(heroKod, isDayNow);
+        applyTheme(state.themeKey);
 
         // 12 saatlik şerit (hero ile aynı saatlik veriden)
         // Şerit sıcaklıkları da aynı harman (eksik saatlerde best_match'e düşer)
@@ -950,8 +968,10 @@
         // Saatlik veri yoksa anlık (current) değere düşülür.
         const saatlikRuzgar = serit && serit[0] && serit[0].ruzgar != null ? serit[0].ruzgar : null;
         const windVal = saatlikRuzgar ?? best.wind;
-        // Hamle: Karma (ICON ağırlıklı) için ERA5 ile kalibre edilmiş değer (bkz. core.js)
-        const gustVal = hamleKalibre(res.current.wind_gusts_best_match ?? res.current.wind_gusts_10m ?? windVal * 1.4) ?? windVal;
+        // Hamle: çarpansız ECMWF değeri. Kahramanmaraş'ta 81 gün ERA5 ile karşılaştırmada günlük en yüksek hamle hatası:
+        // ECMWF 5,1; ICON 8,2; eski yöntem (ICON × 1,72) 9,5 km/sa. ERA5 istasyon değil, yeniden analizdir.
+        const gustHam = res.current.wind_gusts_10m_ecmwf_ifs025 ?? res.current.wind_gusts_10m_best_match ?? res.current.wind_gusts_10m;
+        const gustVal = gustHam == null ? null : Math.max(windVal, Math.round(Number(gustHam)));
         const humidVal = Math.round(res.current.relative_humidity_2m_best_match ?? res.current.relative_humidity_2m ?? 60);
         const dewVal = +Number(res.current.dew_point_2m_best_match ?? res.current.dew_point_2m ?? (consTemp - 4)).toFixed(1);
 
@@ -1039,7 +1059,7 @@
         const flowDir = (wDir + 180) % 360;
         document.getElementById("windDirText").textContent = `${degToCompass(wDir)} (${wDir}°) yönünden`;
         document.getElementById("windSpeedBig").innerHTML = `${windVal} <span style="font-size:0.85rem;font-weight:500;">km/sa</span>`;
-        document.getElementById("windGustDesc").textContent = `Maks. Hamle (kalibre): ${gustVal} km/sa`;
+        document.getElementById("windGustDesc").textContent = `Hamle: ${gustVal ?? "—"} km/sa`;
         // Sakin havada (0 km/sa) yön anlamsız: ok gizlenir, metin "sakin" olarak gösterilir
         const sakin = Number(windVal) === 0;
         document.getElementById("windFlowMeta").textContent = sakin
@@ -1139,8 +1159,8 @@
         `).join("");
 
         const days = res.daily.time || [];
-        const mins = (res.daily.temperature_2m_min_best_match || res.daily.temperature_2m_min).map(v => v + lapseL);
-        const maxs = (res.daily.temperature_2m_max_best_match || res.daily.temperature_2m_max).map(v => v + lapseL);
+        const mins = gunlukMin.map(v => v + lapseL);
+        const maxs = gunlukMax.map(v => v + lapseL);
         const codes = res.daily.weather_code_best_match || res.daily.weather_code;
         const dProbs = res.daily.precipitation_probability_max_best_match || res.daily.precipitation_probability_max;
         // Doğruluk öncelikli: yalnızca güvenilir ilk 3 gün gösterilir (özellikle kış aylarında 4. gün sonrası tahminler kaymaya açık)
@@ -1450,6 +1470,15 @@
     loop();
     initRadar();
     loadAllWeatherData(false);
+
+    // Ekrandaki tahmin bayatlamasın: açıkken 15 dakikada bir, uygulamaya dönünce de 10 dakikadan eskiyse yenile
+    const tazele = dk => {
+      if (document.hidden || isLocating) return;
+      if (Date.now() - (state.lastLoadAt || 0) >= dk * 60000) loadAllWeatherData(false);
+    };
+    setInterval(() => tazele(15), 60 * 1000);
+    document.addEventListener("visibilitychange", () => tazele(10));
+    window.addEventListener("online", () => tazele(0));
 
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: "geolocation" }).then(perm => {

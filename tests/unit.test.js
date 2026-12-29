@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','hamleKalibre','yukseklikDuzeltmesi','karmaAgirlikliDeger','karmaDizi'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','karmaDizi'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -226,11 +226,17 @@ t('trace amounts are hidden', () => assert.strictEqual(F.mmEtiket(0.02), ''));
 t('missing amount is hidden, not NaN', () => { assert.strictEqual(F.mmEtiket(undefined), ''); assert.strictEqual(F.mmEtiket(null), ''); });
 t('larger amounts keep one decimal', () => assert.strictEqual(F.mmEtiket(12.36), '12,4 mm'));
 
-console.log('gust calibration');
-t('gust scaled by the ERA5-derived Karma factor (10 -> 17)', () => assert.strictEqual(F.hamleKalibre(10), 17));
-t('zero gust stays zero', () => assert.strictEqual(F.hamleKalibre(0), 0));
-t('missing gust is null, not NaN', () => { assert.strictEqual(F.hamleKalibre(undefined), null); assert.strictEqual(F.hamleKalibre(null), null); });
-t('custom factor is honoured', () => assert.strictEqual(F.hamleKalibre(10, 2), 20));
+console.log('preceding-hour timestamps');
+t('precipitation and probability move one hour earlier', () => {
+  const d = plain(F.yagisSaatiDuzelt({ time: [0, 3600, 7200], precipitation: [0, 2, 0], precipitation_member01: [1, 0, 3], precipitation_probability_best_match: [10, 80, 5], temperature_2m: [1, 2, 3] }));
+  assert.deepStrictEqual(d.precipitation, [2, 0, null]);
+  assert.deepStrictEqual(d.precipitation_member01, [0, 3, null]);
+  assert.deepStrictEqual(d.precipitation_probability_best_match, [80, 5, null]);
+  assert.deepStrictEqual(d.temperature_2m, [1, 2, 3]);
+  assert.deepStrictEqual(d.time, [0, 3600, 7200]);
+});
+t('rain codes move, cloud and fog codes stay', () => assert.deepStrictEqual(plain(F.yagisSaatiDuzelt({ weather_code: [0, 45, 61, 3, 2] }).weather_code), [0, 61, 3, 3, 2]));
+t('missing hourly block is tolerated', () => assert.strictEqual(F.yagisSaatiDuzelt(null), null));
 
 console.log('hourly wind in strip');
 t('strip item carries hourly wind speed (rounded km/sa)', () => {
@@ -253,8 +259,7 @@ t('accurate 400 m difference (mountain grid) is applied', () => { const r = F.yu
 t('small difference below 150 m is not applied', () => assert.strictEqual(F.yukseklikDuzeltmesi(1950, 5, 1900).uygulandi, false));
 
 console.log('karma blend (skill-weighted)');
-t('weights sum to ~1', () => assert.ok(Math.abs(Object.values(F.KARMA_SICAKLIK_AGIRLIK || { ecmwf: 0.628, gfs: 0.281, icon: 0.091 }).reduce((a, b) => a + b, 0) - 1) < 0.01));
-t('blend leans toward ECMWF (most skilful model): 10 with zeros elsewhere -> 6,3', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: 0, icon: 0 }), 6.3));
+t('blend is the ECMWF/ICON mean; GFS has no influence', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: 99, icon: 4 }), 7));
 t('equal inputs give the same value', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 7, gfs: 7, icon: 7 }), 7));
 t('missing model is re-normalized, not zero-filled', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: null, icon: 10 }), 10));
 t('all missing -> null', () => assert.strictEqual(F.karmaAgirlikliDeger({}), null));

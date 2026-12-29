@@ -25,8 +25,9 @@ const N = 240;
 const times = Array.from({ length: N }, (_, i) => base + i * 3600);
 const arr = f => times.map((t, i) => f(i));
 const SUF = ['_ecmwf_ifs025', '_gfs_seamless', '_icon_seamless', '_best_match'];
-const prec = arr(i => (i === 6 ? 0.8 : i === 7 ? 0.4 : 0));
-const prob = arr(i => (i === 6 ? 70 : i === 7 ? 55 : 20));
+// Yağış damgası önceki saate aittir: indeks 7 = şu anki saatin (6) yağışı
+const prec = arr(i => (i === 7 ? 0.8 : i === 8 ? 0.4 : 0));
+const prob = arr(i => (i === 7 ? 70 : i === 8 ? 55 : 20));
 const hourly = { time: times, precipitation: prec, precipitation_probability: prob };
 for (const s of SUF) {
   hourly['temperature_2m' + s] = arr(i => 5 + Math.sin(i / 4));
@@ -59,7 +60,7 @@ const ensHourly = { time: times };
 for (let m = 1; m <= 20; m++) {
   const k = String(m).padStart(2, '0');
   ensHourly[`temperature_2m_member${k}`] = arr((i) => 4 + m * 0.1 + Math.sin(i / 4));
-  ensHourly[`precipitation_member${k}`] = arr(i => (i === 6 && m <= 5 ? 0.5 : 0)); // 20 üyenin 5'i yağış
+  ensHourly[`precipitation_member${k}`] = arr(i => (i === 7 && m <= 5 ? 0.5 : 0)); // 20 üyenin 5'i yağış
 }
 const ensemble = { hourly: ensHourly };
 const aq = { current: { european_aqi: 35, pm2_5: 12.4, pm10: 20, ozone: 61 } };
@@ -199,9 +200,9 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   // --- Tanı: normal çalıştırmada hata bandı görünmemeli ---
   const bandGorunur = await page.$eval('#netErrorBanner', el => el.classList.contains('show')).catch(() => true);
   check('no error banner in normal run', () => assert.strictEqual(bandGorunur, false));
-  // --- Rüzgâr hamlesi kalibre ve etiketli ---
+  // --- Rüzgâr hamlesi: çarpansız model değeri ---
   const gustDesc = await page.$eval('#windGustDesc', el => el.textContent.trim());
-  check('gust shown as calibrated', () => assert.ok(gustDesc.includes('kalibre'), gustDesc));
+  check('gust is the raw model value (25), not scaled', () => assert.strictEqual(gustDesc, 'Hamle: 25 km/sa'));
   // --- Gösterge ve şerit aynı rüzgâr değerini göstermeli ---
   const dialWind = await page.$eval('#windSpeedBig', el => el.textContent.trim());
   const stripWind = await page.$eval('#hourStrip .hs-item .hs-r', el => el.textContent.trim());

@@ -8,6 +8,8 @@ ECMWF, GFS ve ICON modellerini yan yana gösteren, topluluk (ensemble) sıcaklı
 - **Sonraki 2 saat:** saatlik yağış zamanlaması ve topluluk yağış oranı
 - **Yükseklik düzeltmesi:** GPS rakımı ile model rakımı farkına göre (−6.5 °C/km), tüm değerlerde tutarlı
 - **Kar/yağmur fazı:** 0°C izotermi ile nokta rakımı karşılaştırması, kar üstü yağmur uyarısı
+- **Karma sıcaklık:** ECMWF + ICON ortalaması (Ekim–Aralık 2026 istasyon ölçümleriyle karşılaştırılarak seçildi; ayrıntı `core.js`)
+- **Yağış saati:** Open-Meteo'nun "önceki saat" damgası gösterilen saate hizalanır
 - **Basınç:** istasyon basıncının model yüksekliğine göre standart atmosferden sapması
 - **Hava kalitesi:** Open-Meteo European AQI
 - **Radar ve uydu:** RainViewer, 10 dakikada bir yenilenir
@@ -31,8 +33,6 @@ npm test
 
 - `tests/unit.test.js`: `core.js` içindeki saf hesaplama fonksiyonları (DOM gerekmez)
 - `tests/e2e.test.js`: gerçek Chromium ile uçtan uca; dış API'ler taklit edilir, tarayıcı saat dilimi ile konum saat dilimi bilerek farklı tutulur
-
-CI her push'ta testleri çalıştırır (`.github/workflows/test.yml`).
 
 ## Veri kaynakları ve atıf
 

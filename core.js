@@ -387,17 +387,23 @@ function mmEtiket(mm) {
   return `${v.toFixed(1).replace(".", ",")} mm`;
 }
 
-// ---- Rüzgâr hamlesi kalibrasyonu ----
-// Karma (ICON ağırlıklı) hamle tahmini, 16 Kasım–16 Aralık ERA5 referansıyla ayarlandı:
-// faktör = ERA5 ortalama hamlesi / ICON ortalama hamlesi = 17,71 / 10,31 ≈ 1,72.
-// Sınırlar: tek ay, konum bilinmiyor, ERA5 bir yeniden analiz (istasyon değil). Doğrulama sürüyor.
-// Ortalama rüzgâr bu faktörle kalibre EDİLMEZ (karşılaştırılacak gerçek ortalama rüzgâr verisi yok).
-const HAMLE_FAKTORU_KARMA = 1.72;
-function hamleKalibre(hamle, faktor) {
-  const f = Number.isFinite(Number(faktor)) ? Number(faktor) : HAMLE_FAKTORU_KARMA;
-  const v = Number(hamle);
-  if (hamle == null || !Number.isFinite(v)) return null;
-  return Math.round(v * f);
+// ---- Saat damgası düzeltmesi: "önceki saat" → "bu saat" ----
+// Open-Meteo'da yağış, yağış olasılığı ve yağışlı hava kodu, damgadan ÖNCEKİ saate aittir
+// (14:00 değeri = 13:00–14:00). Uygulama 14:00 satırında 14:00–15:00'i gösterdiği için değerler bir saat öne alınır.
+// Bulut/sis kodları anlıktır; onlar yerinde kalır. Son saatin karşılığı yoktur → null.
+function yagisSaatiDuzelt(hourly) {
+  if (!hourly) return hourly;
+  const out = { ...hourly };
+  const yagisli = c => c != null && Number(c) >= 51;
+  for (const k of Object.keys(hourly)) {
+    const a = hourly[k];
+    if (!Array.isArray(a)) continue;
+    if (k.startsWith("precipitation")) out[k] = a.map((_, i) => (i + 1 < a.length ? a[i + 1] : null));
+    else if (k.startsWith("weather_code")) {
+      out[k] = a.map((v, i) => (i + 1 < a.length && (yagisli(a[i + 1]) || yagisli(v)) ? a[i + 1] : v));
+    }
+  }
+  return out;
 }
 
 // ---- Yükseklik düzeltmesi kararı (GÜVENLİ) ----
@@ -422,11 +428,13 @@ function yukseklikDuzeltmesi(gpsAlt, gpsAltAcc, modelElevM) {
   return { delta, uygulandi: delta !== 0, farkM: fark, neden: delta !== 0 ? "uygulandı" : "fark küçük" };
 }
 
-// ---- Karma sıcaklık: ECMWF / GFS / ICON ağırlıklı harmanı ----
-// Ağırlıklar, 16 Kasım–16 Aralık ERA5 referansının İLK yarısında ters-kare MAE ile belirlendi;
-// doğrulama İKİNCİ yarıda yapıldı (dış örnek): harmanlama MAE 0,37; ECMWF 0,49; basit ortalama 0,48; ICON 1,00.
-// Sınırlar: tek konum (bilinmiyor), tek ay, ERA5 yeniden analiz. Yanlılık düzeltmesi dış örnekte kötüleştirdiği için uygulanmaz.
-const KARMA_SICAKLIK_AGIRLIK = { ecmwf: 0.628, gfs: 0.281, icon: 0.091 };
+// ---- Karma sıcaklık: ECMWF + ICON harmanı ----
+// 1 Ekim–28 Aralık 2026 (89 gün) havalimanı istasyon ölçümleriyle karşılaştırıldı: Kahramanmaraş günlük
+// en yüksek/en düşük, Ankara günlük en yüksek (267 değer). Ortalama mutlak hata: bu harman ~1,01 °C;
+// önceki ağırlıklar (0,628/0,281/0,091) ~1,11; ECMWF ~1,10; ICON ~1,05; GFS ~1,48.
+// GFS hatayı artırdığı için harmana katılmaz (model tablosunda ve uyum indeksinde kalır).
+// Sınırlar: iki istasyon, tek sonbahar/kış; günlük uç değerler (saatlik değil).
+const KARMA_SICAKLIK_AGIRLIK = { ecmwf: 0.5, icon: 0.5 };
 
 // Verilen değerlerden (eksik olanlar hariç) ağırlıklı ortalama; ağırlıklar yeniden normalize edilir.
 function karmaAgirlikliDeger(degerler, agirlik) {
