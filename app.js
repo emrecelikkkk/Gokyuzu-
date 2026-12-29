@@ -814,7 +814,7 @@
         };
         const gunlukMin = gunlukKarma("temperature_2m_min"), gunlukMax = gunlukKarma("temperature_2m_max");
         const ogrenmeAcik = !!(ist && ist.sinama && ist.sinama.kullan) && !yedekMi;
-        if (ogrenmeAcik) models[3].tag = ist.bilgi && ist.bilgi.gfs ? "3 model + istasyon" : "ECMWF + ICON + istasyon";
+        if (ogrenmeAcik) models[3].tag = "ECMWF + ICON + istasyon";
         models[3].min24 = Math.round(gunlukMin[0] + lapseL);
         models[3].max24 = Math.round(gunlukMax[0] + lapseL);
         const best = models[3];
@@ -1236,15 +1236,15 @@
       el.classList.toggle("show", !!ist);
       if (!ist) return;
       const s = ist.istasyon, o = ist.olcum, d = v => v.toFixed(1).replace(".", ",") + "°";
-      const taze = o && Date.now() / 1000 - o.ts < 7 * 3600;
-      let html = `<div class="ist-bas">🎯 ${escHtml(s.ad)}${ist.tur === "mgm" ? "" : " istasyonu"} <span>${s.km < 1 ? "yanı başında" : Math.round(s.km) + " km uzakta"}</span></div>`;
+      const taze = o && Date.now() / 1000 - o.ts < 2 * 3600;
+      let html = `<div class="ist-bas">🎯 ${escHtml(s.ad)} istasyonu <span>${s.km < 1 ? "yanı başında" : Math.round(s.km) + " km uzakta"}</span></div>`;
       if (taze) html += `<div class="ist-satir">Son ölçüm (${fmtTime(o.ts * 1000, state.tz)}): <b>${String(o.t).replace(".", ",")}°</b> • ilk saatlerin tahmini buna göre düzeltilir</div>`;
       if (ist.sinama) {
         const h = ist.sinama.hata, enk = Math.max(h.ogr, h.karma, h.ecmwf_ifs025, h.icon_seamless, h.gfs_seamless);
         const satir = [["Gökyüzü", acik ? h.ogr : h.karma, 1], ["ECMWF", h.ecmwf_ifs025], ["ICON", h.icon_seamless], ["GFS", h.gfs_seamless]];
         html += `<div class="ist-satir">Bir gün önceden sıcaklık tahmininin ortalama hatası (son ${ist.sinama.gun} gün, ${ist.sinama.n} ölçüm). Kısa çubuk daha iyi.</div>`;
         html += satir.map(([ad, v, biz]) => `<div class="ist-cubuk ${biz ? "biz" : ""}"><span>${ad}</span><i><u style="width:${Math.round(v / enk * 100)}%"></u></i><b>${d(v)}</b></div>`).join("");
-        html += `<div class="ist-satir ist-kucuk">${acik ? `İstasyondan öğrenme açık; kapalıyken hata ${d(h.karma)} olurdu.${ist.tur === "mgm" ? " Ölçümler Doğruluk deposundaki MGM kayıtlarından." : ""}` : "Burada öğrenme sabit harmandan iyi çıkmadı, kullanılmıyor."}</div>`;
+        html += `<div class="ist-satir ist-kucuk">${acik ? `İstasyondan öğrenme açık; kapalıyken hata ${d(h.karma)} olurdu.` : "Burada öğrenme sabit harmandan iyi çıkmadı, kullanılmıyor."}</div>`;
       }
       el.innerHTML = html;
     }

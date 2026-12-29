@@ -188,84 +188,25 @@ function gecmisSinama(ciftler) {
   return { hata, n, gun, kullan: hata.ogr < hata.karma - 0.02 };
 }
 
-// ---- Doğruluk deposundaki MGM merkez ölçümleri ----
-// Günde ~8 ölçüm vardır; bu yüzden harmanın tek sapması öğrenilir (saate göre çok yumuşak).
-// Sınama (yürüyen, 16–28 Aralık 2026, 56 ölçüm; o günkü 50/50 karmayla): harman 1,41 °C → öğrenmeyle 1,13 → ~3 saatlik ölçümle 0,77.
-// Merkezde karmaya GFS eşit payla katılınca öğrenmeli hata 1,12 → 1,06 oldu (iki yarıda da iyi, ama fark küçük: 56 ölçüm).
-// Havalimanında GFS karmayı bozdu (1,19 → 1,30); bu yüzden yalnızca `gfs: true` olan noktada katılır.
-// Aynı sınamada havalimanından öğrenmek merkezi kötüleştirdi (1,25 → 1,34); o yüzden merkezde kullanılmaz.
-const MGM_NOKTA = [
-  { ad: "Kahramanmaraş Merkez (MGM)", anahtar: "Kahramanmaras", lat: 37.5858, lon: 36.9371, yuk: 572, enCokKm: 10, gfs: true },
-  { ad: "İstanbul Bakırköy (MGM)", anahtar: "Istanbul", lat: 40.98, lon: 28.87, yuk: 20, enCokKm: 10 },
-];
-function mgmNoktasi(lat, lon) {
-  return MGM_NOKTA.map(n => ({ ...n, km: kmUzaklik(lat, lon, n.lat, n.lon) })).filter(n => n.km <= n.enCokKm).sort((a, b) => a.km - b.km)[0] || null;
-}
-function mgmOlcumleri(j, anahtar) {
-  const k = j && j.konumlar && j.konumlar[anahtar];
-  return ((k && k.olcumler) || []).map(o => ({ ts: Date.parse(o.zaman) / 1000, t: o.sicaklik == null ? NaN : Number(o.sicaklik) }))
-    .filter(o => Number.isFinite(o.ts) && Number.isFinite(o.t) && o.t > -50 && o.t < 60);
-}
 function diziAra(time, a, ts) {
   const i = time.findIndex(t => t > ts) - 1;
   if (!a || i < 0 || a[i] == null || a[i + 1] == null) return null;
   return a[i] + (a[i + 1] - a[i]) * (ts - time[i]) / (time[i + 1] - time[i]);
 }
-function mgmEslestir(prev, olcum) {
-  const h = (prev && prev.hourly) || {}, out = [];
-  for (const o of olcum) {
-    const f = {};
-    for (const m of OGR_MODELLER) f[m] = diziAra(h.time || [], h[`temperature_2m_previous_day1_${m}`], o.ts);
-    if (OGR_MODELLER.every(m => f[m] != null)) out.push({ ts: o.ts, f, o: o.t });
-  }
-  return out;
-}
-const harmanDeger = (f, gfs) => (gfs ? (f.ecmwf_ifs025 + f.icon_seamless + f.gfs_seamless) / 3 : 0.3 * f.ecmwf_ifs025 + 0.7 * f.icon_seamless); // paylar core.js ile aynı olmalı
-function mgmOgren(ciftler, kadar, gfs = false) {
-  const v = ciftler.filter(c => c.ts <= kadar);
-  if (v.length < 20) return null;
-  return { sapma: Array.from({ length: 24 }, (_, h) => {
-    let s = 0, w = 0;
-    for (const c of v) {
-      const d0 = Math.abs(h - (c.ts / SAAT) % 24), d = Math.min(d0, 24 - d0), g = Math.exp(-(kadar - c.ts) / GUN / 14) * Math.exp(-0.5 * (d / 6) ** 2);
-      s += g * (harmanDeger(c.f, gfs) - c.o); w += g;
-    }
-    return s / (w + 2);
-  }), gfs };
-}
-function mgmSinama(ciftler, gfs = false) {
-  const top = { ogr: 0, karma: 0 }; OGR_MODELLER.forEach(m => { top[m] = 0; });
-  let n = 0; const gun = new Set();
-  for (const c of ciftler) {
-    const b = mgmOgren(ciftler, c.ts - GUN, gfs); if (!b) continue;
-    const k = harmanDeger(c.f);
-    top.ogr += Math.abs(harmanDeger(c.f, gfs) - b.sapma[Math.floor(c.ts / SAAT) % 24] - c.o); top.karma += Math.abs(k - c.o);
-    OGR_MODELLER.forEach(m => { top[m] += Math.abs(c.f[m] - c.o); });
-    n++; gun.add(Math.floor(c.ts / GUN));
-  }
-  if (n < 30) return null;
-  const hata = Object.fromEntries(Object.entries(top).map(([k, v]) => [k, v / n]));
-  return { hata, n, gun: gun.size, kullan: hata.ogr < hata.karma - 0.02 };
-}
+const harmanDeger = f => 0.3 * f.ecmwf_ifs025 + 0.7 * f.icon_seamless; // paylar core.js ile aynı olmalı
 
 // Saatlik karma diziyi düzeltir: önce öğrenilen sapma, sonra son ölçümün sönen etkisi.
 // Dönen: { dizi, simdiFark } — dizi hourly.time ile aynı uzunlukta.
 function istasyonlaDuzelt(hourly, karma, ist, noktaYuk, simdiS) {
   if (!ist || !Array.isArray(karma)) return { dizi: karma, simdiFark: 0 };
-  const mgm = ist.tur === "mgm", time = hourly.time || [];
-  const T = mgm ? Math.exp(-Math.max(0, ist.istasyon.km - 2) / 8) * Math.exp(-Math.abs(ist.istasyon.yuk - noktaYuk) / 150) : tasimaPayi(ist.istasyon.km, ist.istasyon.yuk - noktaYuk);
+  const time = hourly.time || [], T = tasimaPayi(ist.istasyon.km, ist.istasyon.yuk - noktaYuk);
   let dizi = karma.map((v, i) => {
     if (v == null || !(ist.sinama && ist.sinama.kullan && ist.bilgi)) return v;
     const f = Object.fromEntries(OGR_MODELLER.map(m => [m, (hourly[`temperature_2m_${m}`] || [])[i]]));
-    if (mgm) {
-      // Sapma hangi karmayla öğrenildiyse ona uygulanır; model eksikse o saat düzeltilmez
-      if (OGR_MODELLER.some(m => f[m] == null)) return v;
-      return v + T * (harmanDeger(f, ist.bilgi.gfs) - ist.bilgi.sapma[Math.floor(time[i] / SAAT) % 24] - v);
-    }
     if (OGR_MODELLER.every(m => f[m] == null)) return v;
     return v + T * (ogrenilmisDeger(ist.bilgi, f, time[i]) - v);
   });
-  const o = ist.olcum, enEski = (mgm ? 7 : 2) * SAAT, sonum = (mgm ? 8 : OGR.sonumSaat) * SAAT;
+  const o = ist.olcum, enEski = 2 * SAAT, sonum = OGR.sonumSaat * SAAT;
   if (o && simdiS - o.ts < enEski && simdiS - o.ts > -900 && time.length > 1) {
     const bek = diziAra(time, dizi, Math.max(o.ts, time[0]));
     if (bek != null) {
@@ -385,38 +326,14 @@ async function sonOlcum(id) {
   return c.v[id] || null;
 }
 const oncekiTahmin = (s, gun) => metinAl(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&elevation=${s.yuk}&hourly=temperature_2m_previous_day1&models=${OGR_MODELLER.join(",")}&past_days=${gun}&forecast_days=1&timeformat=unixtime&timezone=GMT`, 25000).then(JSON.parse);
-// Doğruluk deposunun yayımladığı MGM kayıtları (her ~3 saatte yenilenir)
-const DOGRULUK = "https://emrecelikkkk.github.io/Dogruluk-/results/";
-async function mgmBilgisi(n) {
-  const ck = depo.oku("mgmson", 10 * 60000);
-  let son = ck && ck.v;
-  if (!son) { son = JSON.parse(await metinAl(DOGRULUK + "mgm-latest.json", 12000)).konumlar || {}; son = Object.fromEntries(Object.keys(son).map(k => [k, mgmOlcumleri({ konumlar: son }, k).slice(-1)[0] || null])); depo.yaz("mgmson", son); }
-  const sonuc = { tur: "mgm", istasyon: n, olcum: son[n.anahtar] || null, bilgi: null, sinama: null };
-  const c = depo.oku("ogrmgm2_" + n.anahtar, 12 * SAAT * 1000);
-  if (c) return { ...sonuc, ...c.v };
-  if (depo.oku("yokmgm_" + n.anahtar, SAAT * 1000)) return sonuc;
-  try {
-    const gunler = Array.from({ length: 21 }, (_, i) => new Date(Date.now() + 3 * SAAT * 1000 - i * GUN * 1000).toISOString().slice(0, 10));
-    const [prev, ...dosya] = await Promise.all([oncekiTahmin(n, 21), ...gunler.map(g => metinAl(`${DOGRULUK}mgm/mgm-${g}.json`, 15000).then(JSON.parse).catch(() => null))]);
-    const olcum = dosya.flatMap(d => mgmOlcumleri(d, n.anahtar)).sort((a, b) => a.ts - b.ts);
-    const cift = mgmEslestir(prev, olcum), v = { bilgi: mgmOgren(cift, Date.now() / 1000, !!n.gfs), sinama: mgmSinama(cift, !!n.gfs) };
-    depo.yaz("ogrmgm2_" + n.anahtar, v);
-    return { ...sonuc, ...v };
-  } catch (_) { depo.yaz("yokmgm_" + n.anahtar, 1); return sonuc; }
-}
-// Önce MGM merkez ölçümü; yoksa en yakın havalimanı. Havalimanından öğrenme yalnızca 4 km içinde ve benzer yükseklikte
+// Önceki sürümün bıraktığı MGM kayıtlarını cihazdan temizle
+try { for (const k of Object.keys(localStorage)) if (/^gok_(mgmson|ogrmgm|yokmgm)/.test(k)) localStorage.removeItem(k); } catch (_) {}
+// En yakın çalışan havalimanı. Havalimanından öğrenme yalnızca 4 km içinde ve benzer yükseklikte
 // kullanılır; daha uzakta yalnızca son ölçümü, uzaklıkla azalan payla ilk saatleri düzeltir.
 async function istasyonBilgisi(lat, lon) {
-  const n = mgmNoktasi(lat, lon);
-  let mgm = null;
-  if (n) {
-    mgm = await mgmBilgisi(n).catch(() => null);
-    if (mgm && mgm.olcum && Date.now() / 1000 - mgm.olcum.ts < 7 * SAAT) return mgm;
-    if (mgm && mgm.sinama && mgm.sinama.kullan) return mgm; // ölçüm eskiyse öğrenilen sapma yine geçerli
-  }
   for (const s of yakinIstasyonlar(lat, lon, 3, 40)) {
     const olcum = await sonOlcum(s.id).catch(() => null);
-    const sonuc = { tur: "metar", istasyon: s, bilgi: null, sinama: null, olcum };
+    const sonuc = { istasyon: s, bilgi: null, sinama: null, olcum };
     if (s.km > 4) { if (olcum) return sonuc; continue; }
     const c = depo.oku("ogr3_" + s.id, 12 * SAAT * 1000);
     if (c) return { ...sonuc, ...c.v };
@@ -430,7 +347,7 @@ async function istasyonBilgisi(lat, lon) {
     }
     if (olcum) return sonuc;
   }
-  return mgm;
+  return null;
 }
 // Ana kaynak → yakın kayıt (3 sa) → MET Norway → eski kayıt (24 sa)
 async function tahminGetir(url, lat, lon, signal) {
