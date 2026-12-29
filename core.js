@@ -432,12 +432,12 @@ function yukseklikDuzeltmesi(gpsAlt, gpsAltAcc, modelElevM) {
 }
 
 // ---- Karma sıcaklık: ECMWF + ICON harmanı ----
-// 1 Ekim–28 Aralık 2026 (89 gün) havalimanı istasyon ölçümleriyle karşılaştırıldı: Kahramanmaraş günlük
-// en yüksek/en düşük, Ankara günlük en yüksek (267 değer). Ortalama mutlak hata: bu harman ~1,01 °C;
-// önceki ağırlıklar (0,628/0,281/0,091) ~1,11; ECMWF ~1,10; ICON ~1,05; GFS ~1,48.
-// GFS hatayı artırdığı için harmana katılmaz (model tablosunda ve uyum indeksinde kalır).
-// Sınırlar: iki istasyon, tek sonbahar/kış; günlük uç değerler (saatlik değil).
-const KARMA_SICAKLIK_AGIRLIK = { ecmwf: 0.5, icon: 0.5 };
+// Türkiye'deki 50 havalimanının 45 günlük saatlik ölçümüyle seçildi (Kasım ortası–29 Aralık 2026, tests/turkiye.html).
+// 1 gün önceki tahminin ortalama mutlak hatası (°C): %30 ECMWF + %70 ICON 1,35; 50/50 1,40; ICON 1,37; ECMWF 1,74; GFS 1,89.
+// 50/50'ye göre 50 istasyonun 39'unda iyi. İstasyonların yarısında seçilen pay, görülmeyen yarıda da kazandı
+// (1,45 → 1,41 ve 1,36 → 1,28). GFS eşit payla katılınca hata 1,47'ye çıktı; bu yüzden katılmaz.
+// Sınırlar: tek mevsim; havalimanları (şehir merkezi değil).
+const KARMA_SICAKLIK_AGIRLIK = { ecmwf: 0.3, icon: 0.7 };
 
 // Verilen değerlerden (eksik olanlar hariç) ağırlıklı ortalama; ağırlıklar yeniden normalize edilir.
 function karmaAgirlikliDeger(degerler, agirlik) {

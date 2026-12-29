@@ -177,7 +177,7 @@ function gecmisSinama(ciftler) {
     gun++;
     for (const c of ciftler) if (Math.floor(c.ts / GUN) === g) {
       top.ogr += Math.abs(ogrenilmisDeger(b, c.f, c.ts) - c.o);
-      top.karma += Math.abs((c.f.ecmwf_ifs025 + c.f.icon_seamless) / 2 - c.o);
+      top.karma += Math.abs(harmanDeger(c.f) - c.o);
       OGR_MODELLER.forEach(m => { top[m] += Math.abs(c.f[m] - c.o); });
       n++;
     }
@@ -189,8 +189,8 @@ function gecmisSinama(ciftler) {
 }
 
 // ---- Doğruluk deposundaki MGM merkez ölçümleri ----
-// Günde ~8 ölçüm vardır; bu yüzden ECMWF+ICON harmanının tek sapması öğrenilir (saate göre çok yumuşak).
-// Sınama (yürüyen, 16–28 Aralık 2026, 56 ölçüm): harman 1,41 °C → öğrenmeyle 1,13 → ~3 saatlik ölçümle 0,77.
+// Günde ~8 ölçüm vardır; bu yüzden harmanın tek sapması öğrenilir (saate göre çok yumuşak).
+// Sınama (yürüyen, 16–28 Aralık 2026, 56 ölçüm; o günkü 50/50 karmayla): harman 1,41 °C → öğrenmeyle 1,13 → ~3 saatlik ölçümle 0,77.
 // Merkezde karmaya GFS eşit payla katılınca öğrenmeli hata 1,12 → 1,06 oldu (iki yarıda da iyi, ama fark küçük: 56 ölçüm).
 // Havalimanında GFS karmayı bozdu (1,19 → 1,30); bu yüzden yalnızca `gfs: true` olan noktada katılır.
 // Aynı sınamada havalimanından öğrenmek merkezi kötüleştirdi (1,25 → 1,34); o yüzden merkezde kullanılmaz.
@@ -220,7 +220,7 @@ function mgmEslestir(prev, olcum) {
   }
   return out;
 }
-const harmanDeger = (f, gfs) => (gfs ? (f.ecmwf_ifs025 + f.icon_seamless + f.gfs_seamless) / 3 : (f.ecmwf_ifs025 + f.icon_seamless) / 2);
+const harmanDeger = (f, gfs) => (gfs ? (f.ecmwf_ifs025 + f.icon_seamless + f.gfs_seamless) / 3 : 0.3 * f.ecmwf_ifs025 + 0.7 * f.icon_seamless); // paylar core.js ile aynı olmalı
 function mgmOgren(ciftler, kadar, gfs = false) {
   const v = ciftler.filter(c => c.ts <= kadar);
   if (v.length < 20) return null;

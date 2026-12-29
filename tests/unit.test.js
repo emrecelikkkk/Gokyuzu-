@@ -259,7 +259,7 @@ t('accurate 400 m difference (mountain grid) is applied', () => { const r = F.yu
 t('small difference below 150 m is not applied', () => assert.strictEqual(F.yukseklikDuzeltmesi(1950, 5, 1900).uygulandi, false));
 
 console.log('karma blend (skill-weighted)');
-t('blend is the ECMWF/ICON mean; GFS has no influence', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: 99, icon: 4 }), 7));
+t('blend is 30% ECMWF + 70% ICON; GFS has no influence', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: 99, icon: 4 }), 5.8));
 t('equal inputs give the same value', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 7, gfs: 7, icon: 7 }), 7));
 t('missing model is re-normalized, not zero-filled', () => assert.strictEqual(F.karmaAgirlikliDeger({ ecmwf: 10, gfs: null, icon: 10 }), 10));
 t('all missing -> null', () => assert.strictEqual(F.karmaAgirlikliDeger({}), null));

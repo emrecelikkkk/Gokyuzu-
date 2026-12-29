@@ -1,8 +1,8 @@
 // Uygulama kabuğu önbelleği. Canlı hava verisi, radar ve harita karoları ASLA önbelleğe alınmaz
 // (eski veriyi sessizce göstermemek için). Yalnızca aynı kökenden gelen dosyalar tutulur.
-// Yeni sürümde: buradaki v10 ile index.html ve SHELL içindeki ?v=10 birlikte artırılır (eski/yeni dosya karışmasın)
-const CACHE = 'hava-radar-shell-v10';
-const SHELL = ['./', './index.html', './styles.css?v=10', './core.js?v=10', './istasyon.js?v=10', './app.js?v=10', './manifest.webmanifest', './icon.svg'];
+// Yeni sürümde: buradaki v11 ile index.html ve SHELL içindeki ?v=11 birlikte artırılır (eski/yeni dosya karışmasın)
+const CACHE = 'hava-radar-shell-v11';
+const SHELL = ['./', './index.html', './styles.css?v=11', './core.js?v=11', './istasyon.js?v=11', './app.js?v=11', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
