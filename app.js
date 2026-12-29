@@ -971,11 +971,10 @@
         const snowNote = snowDepthCm > 0 ? ` • Model kar örtüsü (doğrulanmadı): ${snowDepthCm} cm` : "";
         state.lastNear = nearSummary;
         const topluluk = ensembleRainProb(alignedPrec, nowIdx, 2, 0.2);
-        const toplulukTxt = topluluk == null ? "" : ` • Topluluk (ECMWF ENS): üyelerin %${topluluk}'i yağış öngörüyor`;
         state.rainSoon = rainSoonHyst(localStorage.getItem("hava_rain_state") === "1", nearSummary, topluluk, 40, 25);
         localStorage.setItem("hava_rain_state", state.rainSoon ? "1" : "0");
-        state.rainSoonText = `${describeNearTerm(nearSummary)}${toplulukTxt}`;
-        document.getElementById("nearTrackDetail").textContent = kisaYakinTakip(nearSummary, topluluk);
+        state.rainSoonText = kisaYakinTakip(nearSummary, topluluk, isRain(heroKod) || isSnow(heroKod));
+        document.getElementById("nearTrackDetail").textContent = kisaYakinTakip(nearSummary, topluluk, isRain(heroKod) || isSnow(heroKod));
 
         const phaseStrip = document.getElementById("phaseAlertStrip");
         phaseStrip.classList.remove("show", "danger");

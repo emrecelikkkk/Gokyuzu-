@@ -179,9 +179,9 @@ t('non-precip code untouched', () => assert.strictEqual(F.tutarliYagisKodu(0, 0.
 
 console.log('short near-term summary');
 t('no data', () => assert.strictEqual(F.kisaYakinTakip(null, null), 'Sonraki 2 saat için veri yok'));
-t('rain now', () => assert.ok(F.kisaYakinTakip({ onset: 0, sum: 0.6, hours: 2 }, 25).startsWith('Önümüzdeki saatlerde yağış olası (~0.6 mm / 2 sa)')));
+t('rain now', () => assert.ok(F.kisaYakinTakip({ onset: 0, sum: 0.6, hours: 2 }, 25).startsWith('Önümüzdeki saatlerde yağış olası (~0,6 mm / 2 sa)')));
 t('rain later', () => assert.ok(F.kisaYakinTakip({ onset: 1, sum: 0, hours: 2 }, null).startsWith('1 saat içinde yağış olası')));
-t('no rain', () => assert.strictEqual(F.kisaYakinTakip({ onset: -1, sum: 0, hours: 2 }, 10), 'Sonraki 2 saatte yağış beklenmiyor • topluluğun %10\'i yağış öngörüyor'));
+t('no rain', () => assert.strictEqual(F.kisaYakinTakip({ onset: -1, sum: 0, hours: 2 }, 10), 'Sonraki 2 saatte yağış beklenmiyor • topluluk tahminlerinin yağış diyen payı: %10'));
 
 console.log('hourly strip');
 t('icons: clear day/night, rain, snow, storm', () => {
@@ -268,6 +268,12 @@ t('hourly blend array per index', () => {
   const d = F.karmaDizi(h, 'temperature_2m'); assert.strictEqual(d[0], 10); assert.strictEqual(d[1], 5);
 });
 t('hourly blend returns null without model arrays', () => assert.strictEqual(F.karmaDizi({}, 'temperature_2m'), null));
+
+console.log('near-term text never contradicts the shown weather');
+const kuru = { sum: 0.1, maxProb: 30, onset: -1, hours: 2, threshold: 40 };
+t('drizzle now + dry-looking hours -> light rain, not "beklenmiyor"', () => { const x = F.kisaYakinTakip(kuru, 86, true); assert.ok(x.includes('hafif yağış olası') && !x.includes('beklenmiyor'), x); });
+t('strong ensemble signal alone also avoids "beklenmiyor"', () => assert.ok(!F.kisaYakinTakip(kuru, 86).includes('beklenmiyor')));
+t('really dry stays dry', () => assert.ok(F.kisaYakinTakip({ ...kuru, sum: 0 }, 5, false).includes('yağış beklenmiyor')));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

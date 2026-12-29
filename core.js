@@ -292,14 +292,16 @@ function tutarliYagisKodu(code, mmPerHour) {
 
 // ---- Sonraki 2 saat: kısa, tek cümlelik özet ----
 // Ayrıntılar (mm, topluluk oranı) cümlenin sonunda kısa parantez/ek olarak gelir.
-function kisaYakinTakip(nearSummary, topluluk) {
+// simdiYagis: ekranda yazan durum yağışlı mı. Yağış varken ya da topluluğun %40'ı yağış derken "beklenmiyor" denmez.
+function kisaYakinTakip(nearSummary, topluluk, simdiYagis = false) {
   if (!nearSummary) return "Sonraki 2 saat için veri yok";
   let ana;
   if (nearSummary.onset === 0) ana = "önümüzdeki saatlerde yağış olası";
+  else if (simdiYagis || (nearSummary.onset < 0 && topluluk != null && topluluk >= 40)) ana = `sonraki 2 saatte ${nearSummary.sum < 0.5 ? "hafif " : ""}yağış olası`;
   else if (nearSummary.onset > 0) ana = `${nearSummary.onset} saat içinde yağış olası`;
   else ana = "sonraki 2 saatte yağış beklenmiyor";
-  const mm = nearSummary.sum > 0 ? ` (~${nearSummary.sum} mm / 2 sa)` : "";
-  const top = topluluk == null ? "" : ` • topluluğun %${topluluk}'i yağış öngörüyor`;
+  const mm = nearSummary.sum > 0 ? ` (~${String(nearSummary.sum).replace(".", ",")} mm / 2 sa)` : "";
+  const top = topluluk == null ? "" : ` • topluluk tahminlerinin yağış diyen payı: %${topluluk}`;
   const bas = ana.charAt(0).toUpperCase() + ana.slice(1);
   return `${bas}${mm}${top}`;
 }
