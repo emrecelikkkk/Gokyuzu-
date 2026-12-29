@@ -41,15 +41,18 @@
     const WMO_TR = {
       0: "Açık", 1: "Çoğunlukla Açık", 2: "Parçalı Bulutlu", 3: "Çok Bulutlu",
       45: "Sisli", 48: "Kırağılı Sis", 51: "Hafif Çisenti", 53: "Orta Çisenti",
+      55: "Yoğun Çisenti", 56: "Donan Hafif Çisenti", 57: "Donan Yoğun Çisenti",
       61: "Hafif Yağmur", 63: "Orta Yağmur", 65: "Kuvvetli Yağmur",
-      71: "Hafif Kar", 73: "Orta Kar", 75: "Yoğun Kar",
+      66: "Donan Hafif Yağmur", 67: "Donan Kuvvetli Yağmur",
+      71: "Hafif Kar", 73: "Orta Kar", 75: "Yoğun Kar", 77: "Kar Taneleri",
       80: "Hafif Sağanak", 81: "Orta Sağanak", 82: "Şiddetli Sağanak",
-      85: "Kar Sağanağı", 95: "Gök Gürültülü Fırtına"
+      85: "Kar Sağanağı", 86: "Yoğun Kar Sağanağı",
+      95: "Gök Gürültülü Fırtına", 96: "Dolulu Fırtına", 99: "Şiddetli Dolulu Fırtına"
     };
     const getWmoText = c => WMO_TR[c] || "Değişken";
     const isRain = c => (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
     const isSnow = c => (c >= 71 && c <= 77) || c === 85 || c === 86;
-    const getWmoEmoji = c => isSnow(c) ? "❄️" : isRain(c) ? "🌧️" : (c === 0 || c === 1) ? "☀️" : c === 2 ? "⛅" : "☁️";
+    const getWmoEmoji = c => isSnow(c) ? "❄️" : c >= 95 ? "⛈️" : (c === 45 || c === 48) ? "🌫️" : isRain(c) ? "🌧️" : (c === 0 || c === 1) ? "☀️" : c === 2 ? "⛅" : "☁️";
 
     async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 10000) {
       const ctrl = new AbortController();
@@ -754,7 +757,7 @@
           return {
             ...d,
             temp: +(Number(cur[`temperature_2m${s}`] ?? cur.temperature_2m) + lapseL).toFixed(1),
-            app: Math.round(cur[`apparent_temperature${s}`] ?? cur.apparent_temperature),
+            app: Math.round(Number(cur[`apparent_temperature${s}`] ?? cur.apparent_temperature) + lapseL),
             wind: Math.round(cur[`wind_speed_10m${s}`] ?? cur.wind_speed_10m),
             pressMsl: Math.round(msl),
             pressSurf: Math.round(surf),
@@ -873,7 +876,9 @@
         const karmaHourly = karmaSaat
           ? { ...res.hourly, temperature_2m_best_match: karmaSaat.map((v, i) => (v != null ? v : bestSaat[i])) }
           : res.hourly;
-        const serit = saatlikSerit(karmaHourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz), isDayAt);
+        // Yükseklik düzeltmesi şeride de uygulanır (hero ile aynı sıcaklık görünsün)
+        const seritHourly = { ...karmaHourly, temperature_2m_best_match: (karmaHourly.temperature_2m_best_match || karmaHourly.temperature_2m || []).map(v => (v == null ? v : Number(v) + lapseL)) };
+        const serit = saatlikSerit(seritHourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz), isDayAt);
         document.getElementById("hourStrip").innerHTML = serit.map(x => `
           <div class="hs-item">
             <div class="hs-t">${escHtml(x.zaman)}</div>
@@ -938,7 +943,7 @@
         }
 
         // Saatlik Spaghetti Sıcaklık Eğrisi
-        renderTempCurve(res.hourly, nowIdx, { lapse: lapseL, members: alignedTemp });
+        renderTempCurve(karmaHourly, nowIdx, { lapse: lapseL, members: alignedTemp });
 
         // CAPE ve Görüş Mesafesi + Günlük Yaşam Kartları
         // Gösterge ile şerit aynı kaynaktan okunsun: şeritteki şimdiki saat (saatlik veri).
@@ -1202,7 +1207,7 @@
 
       // Topluluk üyeleri: her üye için 12 örnek nokta (aynı saat aralığı)
       const members = (opts.members || [])
-        .map(arr => pts.map(p => arr[p.idx]))
+        .map(arr => pts.map(p => arr[p.idx] + L))
         .filter(series => series.every(v => Number.isFinite(v)));
       const allVals = [...pts.map(p => p.temp), ...members.flat()];
       const minT = Math.min(...allVals);
@@ -1262,7 +1267,8 @@
           radarFrames = [...past, ...nowcast];
           satFrames = ((data.satellite && data.satellite.infrared) || []).map(f => ({ ...f, kind: "sat" }));
           const liveIdx = Math.max(0, past.length - 1);
-          showFrame(liveIdx);
+          if (state.radarMode === "satellite" && !satFrames.length) selectRadarMode();
+          else showFrame(state.radarMode === "satellite" ? satFrames.length - 1 : liveIdx);
         })
         .catch(() => {
           document.getElementById("radarTimeBadge").textContent = "⚠️ Radar verisi şu an alınamıyor";
@@ -1299,14 +1305,19 @@
       document.getElementById("radarTimeBadge").textContent = `🕒 ${timeStr} • ${tag} (${radarIdx + 1}/${frames.length})`;
     }
 
-    document.getElementById("modeRadarBtn").addEventListener("click", () => {
+    function selectRadarMode() {
       state.radarMode = "radar";
       document.getElementById("modeRadarBtn").classList.add("active");
       document.getElementById("modeSatBtn").classList.remove("active");
       const pastCount = radarFrames.filter(f => f.kind === "past").length;
       showFrame(Math.max(0, pastCount - 1));
-    });
+    }
+    document.getElementById("modeRadarBtn").addEventListener("click", selectRadarMode);
     document.getElementById("modeSatBtn").addEventListener("click", () => {
+      if (!satFrames.length) {
+        showToast("🛰️ Uydu görüntüsü yok", "RainViewer şu an uydu görüntüsü sunmuyor; yağış radarı gösterilmeye devam ediyor.", "Kaynak: RainViewer");
+        return;
+      }
       state.radarMode = "satellite";
       document.getElementById("modeSatBtn").classList.add("active");
       document.getElementById("modeRadarBtn").classList.remove("active");

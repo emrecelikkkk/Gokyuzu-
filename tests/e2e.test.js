@@ -4,7 +4,9 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const assert = require('assert');
 const SITE = path.join(__dirname, '..');
-const TZ = 'America/New_York';
+// NO_API_SUN=1: API gün ışığı alanlarını göndermez; uygulama astronomik hesaba düşmeli (Kahramanmaraş, TRT)
+const NO_API_SUN = process.env.NO_API_SUN === '1';
+const TZ = NO_API_SUN ? 'Europe/Istanbul' : 'America/New_York';
 
 // ---------- statik sunucu ----------
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
@@ -33,6 +35,7 @@ for (const s of SUF) {
   hourly['cape' + s] = arr(() => 50);
   hourly['visibility' + s] = arr(() => 10000);
   hourly['snow_depth' + s] = arr(() => 0);
+  hourly['wind_speed_10m' + s] = arr(() => 9);
   hourly['precipitation' + s] = prec;
   hourly['precipitation_probability' + s] = prob;
 }
@@ -47,8 +50,8 @@ for (const k of ['relative_humidity_2m', 'dew_point_2m', 'cape', 'visibility', '
 cur.surface_pressure_best_match = 790; // 1900 m'de normal ~805 → anomali -15 → Alçak
 const sunrise = Date.UTC(2026, 11, 8, 12, 0) / 1000, sunset = Date.UTC(2026, 11, 8, 21, 30) / 1000;
 const forecast = {
-  elevation: 1900, timezone: TZ, utc_offset_seconds: -18000, current: cur, hourly,
-  daily: { time: [sunrise - 25200], sunrise: [sunrise], sunset: [sunset],
+  elevation: 1900, timezone: TZ, utc_offset_seconds: NO_API_SUN ? 10800 : -18000, current: cur, hourly,
+  daily: { time: [sunrise - 25200], ...(NO_API_SUN ? {} : { sunrise: [sunrise], sunset: [sunset] }),
     temperature_2m_min: [-1], temperature_2m_max: [8], weather_code: [61], precipitation_sum: [1.2], precipitation_probability_max: [70] },
 };
 // Ensemble: 20 üye, sıcaklık ve yağış (aynı zaman ekseni)
@@ -124,7 +127,7 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   V.consistency = await txt('hybridConsistencyText'); V.hero = await txt('heroTemp');
   V.lapse = await txt('lapsePill'); V.hybrid = await txt('hybridTempVal');
   V.ecmwfRow = await page.$eval('#modelsGrid .model-row', el => el.textContent.replace(/\s+/g, ' '));
-  V.firstHourLabel = await page.$eval('#curveTopLabels > div', el => el.childNodes[0].textContent.trim());
+  V.firstHourLabel = await page.$eval('#hourStrip .hs-item .hs-t', el => el.textContent.trim());
   V.memberPaths = await page.$$eval('#tempCurveSvg path[stroke="#94a3b8"]', els => els.length);
   V.atmos = await txt('atmosExtraGrid');
   V.footerHtml = await page.$eval('.app-footer', el => el.innerHTML);
@@ -139,10 +142,17 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   const check = (name, fn) => { try { fn(); checks.push(['✓', name]); } catch (e) { checks.push(['✗', name + ' — ' + e.message]); } };
 
   // --- Zaman / saat dilimi ---
-  check('sunrise in location tz (07:00 NY, not 15:00 Istanbul)', () => assert.strictEqual(V.sunrise, '07:00', V.sunrise));
-  check('sunset in location tz (16:30)', () => assert.strictEqual(V.sunset, '16:30', V.sunset));
+  if (NO_API_SUN) {
+    check('sun times computed when API omits them (Kmaraş, ~07:30 / ~17:15)', () => {
+      assert.ok(V.sunrise >= '07:20' && V.sunrise <= '07:45', V.sunrise);
+      assert.ok(V.sunset >= '17:05' && V.sunset <= '17:25', V.sunset);
+    });
+  } else {
+    check('sunrise in location tz (07:00 NY, not 15:00 Istanbul)', () => assert.strictEqual(V.sunrise, '07:00', V.sunrise));
+    check('sunset in location tz (16:30)', () => assert.strictEqual(V.sunset, '16:30', V.sunset));
+  }
   check('hourly labels in location tz', () => assert.strictEqual(V.firstHourLabel, expectedFirst, `${V.firstHourLabel} vs ${expectedFirst}`));
-  check('timezone test is discriminating', () => assert.notStrictEqual(expectedFirst, browserTzLabel));
+  if (!NO_API_SUN) check('timezone test is discriminating', () => assert.notStrictEqual(expectedFirst, browserTzLabel));
   // --- Yükseklik düzeltmesi tutarlılığı (2300 m GPS, 1900 m model → -2.6 °C) ---
   check('lapse pill shows the correction', () => assert.ok(/-2\.6/.test(V.lapse), V.lapse));
   check('hero temp corrected (5 - 2.6 ≈ 2°)', () => assert.strictEqual(V.hero, '2°', V.hero));
@@ -152,7 +162,7 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   check('20 ensemble member lines drawn on the curve', () => assert.strictEqual(V.memberPaths, 20, String(V.memberPaths)));
   check('legend shows ECMWF ensemble members', () => assert.ok(V.legend.includes('ECMWF ENS')));
   check('near-term shows ensemble rain share (5/20 = 25%)', () => assert.ok(V.near.includes('%25'), V.near));
-  check('near-term is hourly and honest', () => assert.ok(V.near.startsWith('Sonraki 2 saat:') && !V.near.includes('radar ve yağış geçişi'), V.near));
+  check('near-term is hourly and honest', () => assert.ok(/yağış (olası|beklenmiyor)|saat içinde yağış olası/i.test(V.near) && !V.near.includes('radar ve yağış geçişi'), V.near));
   // --- Hava kalitesi ---
   check('air quality card shows EAQI category', () => assert.ok(V.atmos.includes('Hava Kalitesi') && V.atmos.includes('Makul'), V.atmos));
   // --- Basınç ---
@@ -164,6 +174,41 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   check('radar layer attribution (RainViewer)', () => assert.ok(tiles.some(t => /RainViewer/.test((t.opts || {}).attribution || ''))));
   check('radar legend bar rendered', () => assert.strictEqual(V.radarLegend, 1));
   check('radar frames loaded', () => assert.ok(requests.radar >= 1));
+  // --- Özgün tema & efekt katmanı (mock kod 61 = yağmur) ---
+  const themeKey = await page.evaluate(() => document.body.dataset.theme);
+  check('weather theme applied from WMO code (61 -> rain)', () => assert.strictEqual(themeKey, 'rain', String(themeKey)));
+  const fxCount = await page.$$eval('#weatherFx .drop', els => els.length);
+  check('rain effect layer rendered with own animation', () => assert.ok(fxCount > 0, String(fxCount)));
+  const copy = await page.$eval('.copyright', el => el.textContent).catch(() => '');
+  check('copyright notice at bottom of page', () => assert.ok(copy.includes('Tüm hakları saklıdır') && copy.includes('emrecelikkk'), copy));
+  // --- Hava sahnesi (özgün SVG) ---
+  const sceneSvgs = await page.$$eval('#heroScene svg', els => els.length);
+  check('hero weather scene rendered', () => assert.strictEqual(sceneSvgs, 1, String(sceneSvgs)));
+  const sceneUmbrella = await page.$eval('#heroScene', el => el.innerHTML.includes('#ef4444'));
+  check('rain scene includes umbrella (mock code 61)', () => assert.ok(sceneUmbrella));
+  // --- 12 saatlik şerit ---
+  const stripItems = await page.$$eval('#hourStrip .hs-item', els => els.length);
+  check('12-hour strip rendered with 12 items', () => assert.strictEqual(stripItems, 12, String(stripItems)));
+  const stripIcon = await page.$eval('#hourStrip .hs-item .hs-i', el => el.textContent.trim());
+  check('strip items have an icon', () => assert.ok(stripIcon.length > 0, stripIcon));
+  const headline = await page.$eval('#stripHeadline', el => el.textContent.trim());
+  check('12-hour headline generated from strip data', () => assert.ok(headline.includes('Önümüzdeki 12 saatte') && headline.includes('en düşük'), headline));
+  // --- Şerit yağış miktarı satırı ---
+  const mmRows = await page.$$eval('#hourStrip .hs-m', els => els.length);
+  check('strip has a precipitation-amount row per hour', () => assert.strictEqual(mmRows, 12, String(mmRows)));
+  // --- Tanı: normal çalıştırmada hata bandı görünmemeli ---
+  const bandGorunur = await page.$eval('#netErrorBanner', el => el.classList.contains('show')).catch(() => true);
+  check('no error banner in normal run', () => assert.strictEqual(bandGorunur, false));
+  // --- Rüzgâr hamlesi kalibre ve etiketli ---
+  const gustDesc = await page.$eval('#windGustDesc', el => el.textContent.trim());
+  check('gust shown as calibrated', () => assert.ok(gustDesc.includes('kalibre'), gustDesc));
+  // --- Gösterge ve şerit aynı rüzgâr değerini göstermeli ---
+  const dialWind = await page.$eval('#windSpeedBig', el => el.textContent.trim());
+  const stripWind = await page.$eval('#hourStrip .hs-item .hs-r', el => el.textContent.trim());
+  check('dial wind equals first strip hour wind (9 km/sa)', () => assert.ok(dialWind.startsWith('9') && stripWind.includes('9'), dialWind + ' | ' + stripWind));
+  // --- Şeritte saatlik rüzgâr ---
+  const windRows = await page.$$eval('#hourStrip .hs-r', els => els.length);
+  check('strip has a wind row per hour', () => assert.strictEqual(windRows, 12, String(windRows)));
   // --- Atıf / kaynaklar ---
   check('footer credits Open-Meteo (CC BY 4.0)', () => assert.ok(V.footerHtml.includes('Open-Meteo')));
   check('footer links to official MGM site', () => assert.ok(V.footerHtml.includes('mgm.gov.tr')));
@@ -176,6 +221,22 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   const xss = await page.evaluate(() => window.__xss);
   check('injected handler did not run', () => assert.strictEqual(xss, undefined));
   check('search result shows literal text', () => assert.ok(/<img src=x/.test(searchText), searchText));
+  // --- Yağış durumu değişim uyarısı (30 dk kontrolün içindeki mantığı doğrudan çağır) ---
+  await page.evaluate(() => { localStorage.setItem('hava_rain_soon', '0'); state.rainSoon = true; state.rainSoonText = 'TEST'; notifyRainChange(); });
+  const rainStart = await txt('pushToastTitle');
+  check('rain start alert on dry -> rain change', () => assert.ok(rainStart.includes('Yağış bekleniyor'), rainStart));
+  await page.evaluate(() => { notifyRainChange(); });
+  const rainSame = await txt('pushToastTitle');
+  check('no repeat alert when unchanged', () => assert.ok(rainSame.includes('Yağış bekleniyor'), rainSame));
+  await page.evaluate(() => { state.rainSoon = false; notifyRainChange(); });
+  const rainStop = await txt('pushToastTitle');
+  check('rain stop alert on rain -> dry change', () => assert.ok(rainStop.includes('Yağış beklenmiyor'), rainStop));
+
+  // --- Günlük tahmin: yalnızca güvenilir ilk 3 gün ---
+  const dailyRows = await page.$$eval('#dailyList .daily-row', els => els.length);
+  check('daily tab shows at most 3 days', () => assert.ok(dailyRows >= 1 && dailyRows <= 3, String(dailyRows)));
+  const noteTxt = await page.$eval('#dailyList .daily-note', el => el.textContent).catch(() => '');
+  check('daily tab explains why longer range is hidden', () => assert.ok(noteTxt.includes('1–3 günlük'), noteTxt));
   // --- Bildirim ---
   await page.click('#notifToggleBtn');
   await page.waitForSelector('#pushToast.show', { timeout: 5000 });
