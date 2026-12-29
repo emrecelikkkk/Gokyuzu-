@@ -1,10 +1,11 @@
 // Uygulama kabuğu önbelleği. Canlı hava verisi, radar ve harita karoları ASLA önbelleğe alınmaz
 // (eski veriyi sessizce göstermemek için). Yalnızca aynı kökenden gelen dosyalar tutulur.
-const CACHE = 'hava-radar-shell-v7';
-const SHELL = ['./', './index.html', './styles.css', './core.js', './app.js', './manifest.webmanifest', './icon.svg'];
+// Yeni sürümde: buradaki v8 ile index.html ve SHELL içindeki ?v=8 birlikte artırılır (eski/yeni dosya karışmasın)
+const CACHE = 'hava-radar-shell-v8';
+const SHELL = ['./', './index.html', './styles.css?v=8', './core.js?v=8', './app.js?v=8', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -22,7 +23,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return; // dış API'ler doğrudan ağa gider
   // Önce ağ; ağ yoksa kabuk önbelleğinden yanıt ver
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;
