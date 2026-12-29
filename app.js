@@ -239,6 +239,7 @@
       });
     });
 
+    const fmtTarih = iso => new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
     function degToCompass(deg) {
       const dirs = ["K", "KKD", "KD", "DKD", "D", "DGD", "GD", "GGD", "G", "GGB", "GB", "BGB", "B", "BKB", "KB", "KKB"];
       return dirs[Math.round(deg / 22.5) % 16];
@@ -729,6 +730,7 @@
         const hamVar = hamKullan && state.ham && state.ham.anahtar === hamAnahtar;
         // En yakın istasyon: öğrenme arka planda sürer; geç gelirse ekran yeni istek atmadan yeniden çizilir
         const istP = istasyonBilgisi(lat, lon).catch(() => null);
+        const payP = paylariYukle();
         const [tahmin, scanRes, resolved, ensRes, aqRes] = hamVar ? state.ham.veri : await Promise.all([
           tahminGetir(url, lat, lon, signal),
           fetchJsonWithTimeout(scanUrl, { signal }, 11000).catch(() => null),
@@ -739,6 +741,7 @@
 
         const GEC = {};
         const istSonuc = await Promise.race([istP, new Promise(r => setTimeout(() => r(GEC), hamVar ? 5000 : 1200))]);
+        await Promise.race([payP, new Promise(r => setTimeout(r, 1500))]);
         if (signal.aborted) return;
         if (!hamVar) {
           if (ensRes) ensRes.hourly = yagisSaatiDuzelt(ensRes.hourly);
@@ -808,7 +811,7 @@
         const bestSaat = res.hourly.temperature_2m_best_match || res.hourly.temperature_2m || [];
         const hamKarma = (karmaDizi(res.hourly, "temperature_2m") || bestSaat).map((v, i) => (v != null ? v : bestSaat[i] ?? null));
         const duz = istasyonlaDuzelt(res.hourly, hamKarma, ist, modelElevationM, Date.now() / 1000);
-        const harman = karmaAgirlikliDeger({ ecmwf: models[0].temp, icon: models[2].temp });
+        const harman = karmaAgirlikliDeger({ ecmwf: models[0].temp, gfs: models[1].temp, icon: models[2].temp });
         const karmaTemp = harman == null ? null : Math.round((harman + duz.simdiFark) * 10) / 10;
         if (karmaTemp != null) {
           // Hissedilen sıcaklık da aynı kaymayla güncellenir
@@ -824,6 +827,8 @@
         };
         const gunlukMin = gunlukKarma("temperature_2m_min"), gunlukMax = gunlukKarma("temperature_2m_max");
         const ogrenmeAcik = !!(ist && ist.sinama && ist.sinama.kullan) && !yedekMi;
+        const payYaz = [["ECMWF", "ecmwf"], ["ICON", "icon"], ["GFS", "gfs"]].filter(([, k]) => KARMA_SICAKLIK_AGIRLIK[k] >= 0.01).map(([a, k]) => `${a} %${Math.round(KARMA_SICAKLIK_AGIRLIK[k] * 100)}`).join(" + ");
+        models[3].tag = payYaz;
         if (ogrenmeAcik) models[3].tag = "ECMWF + ICON + istasyon";
         models[3].min24 = Math.round(gunlukMin[0] + lapseL);
         models[3].max24 = Math.round(gunlukMax[0] + lapseL);
@@ -1185,7 +1190,7 @@
         document.getElementById("consensusScoreLine").textContent = yedekMi ? "Uyum Skoru —" : `Uyum Skoru %${score}`;
         document.getElementById("agreementBar").style.width = yedekMi ? "0%" : `${score}%`;
         document.getElementById("reliableSummaryText").textContent =
-          yedekMi ? "Yedek kaynakta tek tahmin var; model karşılaştırması yapılamıyor." : `Modeller arası anlık fark ${tempSpread}°C, 24s yağış farkı ${precSpread} mm, zirve zaman kayması ${phaseSpreadHours} saat.`;
+          yedekMi ? "Yedek kaynakta tek tahmin var; model karşılaştırması yapılamıyor." : `Modeller arası anlık fark ${tempSpread}°C, 24s yağış farkı ${precSpread} mm, zirve zaman kayması ${phaseSpreadHours} saat.` + (payKaynak ? ` Karma payları Türkiye'deki ${payKaynak.istasyonSayisi} havalimanının ölçümüyle seçildi (${fmtTarih(payKaynak.olusturma)}).` : "");
 
         document.getElementById("modelsGrid").innerHTML = (yedekMi ? [{ ...best, name: "MET Norway", tag: "yedek kaynak" }] : models).map(m => `
           <div class="model-row ${m.cons ? "consensus-row" : ""}">

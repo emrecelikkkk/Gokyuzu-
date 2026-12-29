@@ -8,7 +8,7 @@ ECMWF, GFS ve ICON modellerini yan yana gösteren, topluluk (ensemble) sıcaklı
 - **Sonraki 2 saat:** saatlik yağış zamanlaması ve topluluk yağış oranı
 - **Yükseklik düzeltmesi:** GPS rakımı ile model rakımı farkına göre (−6.5 °C/km), tüm değerlerde tutarlı
 - **Kar/yağmur fazı:** 0°C izotermi ile nokta rakımı karşılaştırması, kar üstü yağmur uyarısı
-- **Karma sıcaklık:** %30 ECMWF + %70 ICON (Türkiye'deki 50 havalimanının 45 günlük ölçümüyle seçildi: `tests/turkiye.html`)
+- **Karma sıcaklık:** başlangıçta %30 ECMWF + %70 ICON; Doğruluk deposunun haftalık Türkiye ölçümü (`results/turkiye.json`) payları kendiliğinden günceller, ulaşılamazsa uygulama aynen çalışır (ilk seçim: Türkiye'deki 50 havalimanının 45 günlük ölçümüyle seçildi: `tests/turkiye.html`)
 - **İstasyon düzeltmesi (`istasyon.js`):** En yakın havalimanının (40 km içinde) son ölçümü ilk saatleri düzeltir. 4 km içindeyse modellerin sapması da öğrenilir; geçmiş sınamada işe yaramıyorsa kendiliğinden kapanır
 - **Yedek kaynak:** Open-Meteo yanıt vermezse cihazdaki son tahmin ya da MET Norway
 - **Yağış saati:** Open-Meteo'nun "önceki saat" damgası gösterilen saate hizalanır

@@ -439,7 +439,18 @@ function yukseklikDuzeltmesi(gpsAlt, gpsAltAcc, modelElevM) {
 // 50/50'ye göre 50 istasyonun 39'unda iyi. İstasyonların yarısında seçilen pay, görülmeyen yarıda da kazandı
 // (1,45 → 1,41 ve 1,36 → 1,28). GFS eşit payla katılınca hata 1,47'ye çıktı; bu yüzden katılmaz.
 // Sınırlar: tek mevsim; havalimanları (şehir merkezi değil).
-const KARMA_SICAKLIK_AGIRLIK = { ecmwf: 0.3, icon: 0.7 };
+// Bu paylar başlangıç değeridir: Doğruluk deposunun haftalık Türkiye ölçümü daha yenisini bulursa o kullanılır.
+const KARMA_SICAKLIK_AGIRLIK = { ecmwf: 0.3, icon: 0.7, gfs: 0 };
+
+// Doğruluk sonucunu denetler; geçerliyse payları, değilse null döndürür (o zaman başlangıç payları kalır).
+function dogrulukPayi(j, simdiMs) {
+  const p = j && j.pay, d = p && [p.ecmwf, p.icon, p.gfs];
+  if (!d || !d.every(v => typeof v === "number" && v >= 0 && v <= 1) || Math.abs(d[0] + d[1] + d[2] - 1) > 0.011) return null;
+  if (!(j.istasyonSayisi >= 30)) return null;
+  const yas = simdiMs - Date.parse(j.olusturma);
+  if (!(yas > -86400000 && yas < 60 * 86400000)) return null; // 60 günden eski ölçüm başka mevsime ait olabilir
+  return { ecmwf: d[0], icon: d[1], gfs: d[2] };
+}
 
 // Verilen değerlerden (eksik olanlar hariç) ağırlıklı ortalama; ağırlıklar yeniden normalize edilir.
 function karmaAgirlikliDeger(degerler, agirlik) {

@@ -1,6 +1,6 @@
 // istasyon.js saf fonksiyonları: öğrenme, taşıma, yedek kaynak çevirisi (ağ gerekmez).
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-const ctx = { Intl, Date, console }; vm.createContext(ctx);
+const ctx = { Intl, Date, console, KARMA_SICAKLIK_AGIRLIK: { ecmwf: 0.3, icon: 0.7, gfs: 0 } }; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'istasyon.js'), 'utf8') + ';this.F={olcumOku,saatBasi,eslestir,ogren,gecmisSinama,istasyonlaDuzelt,gunlukKaydir,metCevir,metKodu,kayitTazele,yakinIstasyonlar,tasimaPayi};', ctx);
 const F = ctx.F; let ok = 0, bad = 0;
 const t = (n, f) => { try { f(); ok++; console.log('  ✓', n); } catch (e) { bad++; console.log('  ✗', n, '\n    ', e.message); } };

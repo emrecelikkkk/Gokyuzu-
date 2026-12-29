@@ -1,10 +1,10 @@
 // Birim testleri: core.js içindeki saf fonksiyonlar (DOM gerekmez).
 const fs = require('fs'), vm = require('vm'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
-const ctx = {}; vm.createContext(ctx);
+const ctx = { Date }; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','karmaDizi'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -268,6 +268,13 @@ t('hourly blend array per index', () => {
   const d = F.karmaDizi(h, 'temperature_2m'); assert.strictEqual(d[0], 10); assert.strictEqual(d[1], 5);
 });
 t('hourly blend returns null without model arrays', () => assert.strictEqual(F.karmaDizi({}, 'temperature_2m'), null));
+
+console.log('nationwide weights from Doğruluk');
+const PJ = { olusturma: '2026-12-29T20:00:00Z', istasyonSayisi: 50, pay: { ecmwf: 0.2, icon: 0.75, gfs: 0.05 } }, PS = Date.parse('2026-12-30T00:00:00Z');
+t('valid result accepted', () => assert.deepStrictEqual(plain(F.dogrulukPayi(PJ, PS)), PJ.pay));
+t('bad sums, few stations, stale or broken files are rejected', () => {
+  for (const x of [null, {}, { ...PJ, pay: { ecmwf: 0.9, icon: 0.9, gfs: 0 } }, { ...PJ, pay: { ecmwf: -0.1, icon: 1.1, gfs: 0 } }, { ...PJ, pay: { ecmwf: '0.3', icon: 0.7, gfs: 0 } }, { ...PJ, istasyonSayisi: 5 }, { ...PJ, olusturma: '2026-09-01T00:00:00Z' }, { ...PJ, olusturma: 'x' }]) assert.strictEqual(F.dogrulukPayi(x, PS), null, JSON.stringify(x));
+});
 
 console.log('near-term text never contradicts the shown weather');
 const kuru = { sum: 0.1, maxProb: 30, onset: -1, hours: 2, threshold: 40 };

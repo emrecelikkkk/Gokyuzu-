@@ -193,7 +193,7 @@ function diziAra(time, a, ts) {
   if (!a || i < 0 || a[i] == null || a[i + 1] == null) return null;
   return a[i] + (a[i + 1] - a[i]) * (ts - time[i]) / (time[i + 1] - time[i]);
 }
-const harmanDeger = f => 0.3 * f.ecmwf_ifs025 + 0.7 * f.icon_seamless; // paylar core.js ile aynı olmalı
+const harmanDeger = f => { const w = KARMA_SICAKLIK_AGIRLIK; return w.ecmwf * f.ecmwf_ifs025 + w.icon * f.icon_seamless + w.gfs * f.gfs_seamless; };
 
 // Saatlik karma diziyi düzeltir: önce öğrenilen sapma, sonra son ölçümün sönen etkisi.
 // Dönen: { dizi, simdiFark } — dizi hourly.time ile aynı uzunlukta.
@@ -326,6 +326,21 @@ async function sonOlcum(id) {
   return c.v[id] || null;
 }
 const oncekiTahmin = (s, gun) => metinAl(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&elevation=${s.yuk}&hourly=temperature_2m_previous_day1&models=${OGR_MODELLER.join(",")}&past_days=${gun}&forecast_days=1&timeformat=unixtime&timezone=GMT`, 25000).then(JSON.parse);
+// Türkiye geneli karma payları: Doğruluk deposu haftada bir ölçer, uygulama günde bir kendiliğinden okur.
+// Ulaşılamazsa cihazdaki son geçerli pay, o da yoksa core.js'teki başlangıç payı kullanılır.
+let payKaynak = null;
+function payUygula(j) {
+  const p = dogrulukPayi(j, Date.now()); if (!p) return false;
+  Object.assign(KARMA_SICAKLIK_AGIRLIK, p); payKaynak = { olusturma: j.olusturma, istasyonSayisi: j.istasyonSayisi, hata: j.hata }; return true;
+}
+async function paylariYukle() {
+  const c = depo.oku("pay", 60 * GUN * 1000); if (c) payUygula(c.v);
+  if (c && Date.now() - c.at < GUN * 1000) return;
+  try {
+    const { olusturma, istasyonSayisi, pay, hata } = JSON.parse(await metinAl("https://emrecelikkkk.github.io/Dogruluk-/results/turkiye.json", 6000));
+    const j = { olusturma, istasyonSayisi, pay, hata }; if (payUygula(j)) depo.yaz("pay", j);
+  } catch (_) {}
+}
 // Önceki sürümün bıraktığı MGM kayıtlarını cihazdan temizle
 try { for (const k of Object.keys(localStorage)) if (/^gok_(mgmson|ogrmgm|yokmgm)/.test(k)) localStorage.removeItem(k); } catch (_) {}
 // En yakın çalışan havalimanı. Havalimanından öğrenme yalnızca 4 km içinde ve benzer yükseklikte
