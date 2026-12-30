@@ -305,6 +305,8 @@ t('raining now is never followed by "yağış beklenmiyor"', () => assert.ok(F.o
 // Kahramanmaraş, 30 Aralık 08:55: havalimanı ve radar kuru, ekranda "Hafif Çisenti"
 t('airport and radar both dry → no model drizzle', () => assert.strictEqual(F.olcumKuru(51, true, { nokta: 0, yakin: 0 }), true));
 t('one dry source, nearby echo or heavier rain is not overruled', () => { assert.ok(!F.olcumKuru(51, true, null)); assert.ok(!F.olcumKuru(51, false, { nokta: 0, yakin: 0 })); assert.ok(!F.olcumKuru(51, true, { nokta: 0, yakin: 30 })); assert.ok(!F.olcumKuru(63, true, { nokta: 0, yakin: 0 })); });
+t('stray weak echo (<20 dBZ) still counts as dry', () => assert.ok(F.olcumKuru(51, true, { nokta: 16, yakin: 18 })));
+t('12 h headline agrees with a 62% ensemble', () => assert.ok(F.onOnRiviBasligi([{ zaman: '09:00', yagisYuzde: 5, mm: 0, sicaklik: 6, kod: 3 }], 'topluluk').includes('çok hafif yağış olası')));
 t('fog code with clear visibility becomes overcast', () => { assert.strictEqual(F.sisKodu(45, 23700), 3); assert.strictEqual(F.sisKodu(45, 600), 45); assert.strictEqual(F.sisKodu(45, null), 45); });
 
 console.log(`\n${pass} passed, ${fail} failed`);

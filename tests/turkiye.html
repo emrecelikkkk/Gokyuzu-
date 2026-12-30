@@ -4,8 +4,8 @@
 <h1>Gökyüzü: Türkiye sınaması</h1>
 <p>Uygulamanın kendi kodunu (istasyon.js), havalimanlarının son 45 günlük ölçümüyle sınar. Geliştirme içindir; birkaç dakika sürer.</p>
 <pre id="durum">Başlıyor…</pre><pre id="sonuc"></pre>
-<script src="../core.js?v=19"></script>
-<script src="../istasyon.js?v=19"></script>
+<script src="../core.js?v=20"></script>
+<script src="../istasyon.js?v=20"></script>
 <script>
 // Aynı gün yeniden açılınca veriler tekrar indirilmesin
 const al = async (url, ms) => { const c = await caches.open("sinama"), v = await c.match(url); if (v) return v.text(); const t = await metinAl(url, ms); await c.put(url, new Response(t)); return t; };

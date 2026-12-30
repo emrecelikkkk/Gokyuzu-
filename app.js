@@ -750,7 +750,8 @@
           state.ham = { anahtar: hamAnahtar, veri: [tahmin, scanRes, resolved, ensRes, aqRes], istP, radarP };
           state.lastLoadAt = Date.now();
         }
-        const yenidenCiz = x => { if (x && !signal.aborted && state.ham && state.ham.anahtar === hamAnahtar) loadAllWeatherData(false, true); };
+        // Aynı yüklemeye ait geç gelen ölçüm ekranı yeniden çizer (araya başka bir yeniden çizim girse bile)
+        const buHam = state.ham, yenidenCiz = x => { if (x && state.ham === buHam) loadAllWeatherData(false, true); };
         if (radarSonuc === GEC && !hamVar) radarP.then(yenidenCiz);
         const radar = radarSonuc === GEC ? null : radarSonuc;
         const istHam = istSonuc === GEC ? null : istSonuc;
@@ -925,6 +926,7 @@
         const precArr = res.hourly.precipitation_best_match || res.hourly.precipitation || [];
         const ilkSaatHizi = ilkSaatlerYagisHizi(precArr, nowIdx, 2);
         const heroHiz = Math.max(yagisHizi ?? 0, ilkSaatHizi ?? 0);
+        const topluluk = ensembleRainProb(alignedPrec, nowIdx, 2, 0.2);
         const heroKod = gozlem ? gozlem.kod : kardanKodu(tutarliYagisKodu(best.code, heroHiz), effectiveTemp, heroHiz);
 
         // Gündüz/gece: verilen andaki yerel güneş doğuş-batışına göre (astronomik hesap).
@@ -963,7 +965,7 @@
             <div class="hs-s">${Number.isFinite(x.sicaklik) ? x.sicaklik + "°" : "—"}</div>
           </div>`).join("");
         const yagisCum = yagisCumlesi(yagisPenceresi(serit));
-        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit, gozlem ? "olcum" : isRain(heroKod) || isSnow(heroKod)) + "." + (yagisCum ? " " + yagisCum : "");
+        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit, gozlem ? "olcum" : isRain(heroKod) || isSnow(heroKod) || (topluluk != null && topluluk >= 40 && "topluluk")) + "." + (yagisCum ? " " + yagisCum : "");
         document.getElementById("stripNote").textContent = `${yedekMi ? "Yedek kaynakta yağış olasılığı yok, yalnızca miktar gösterilir." : "Yağış %, modelin olasılık tahminidir."} Bugün toplam yağış: ${best.prec24} mm.`;
 
         // Hero & Özet
@@ -999,7 +1001,6 @@
         document.getElementById("adviceIcon").textContent = rainOnSnowRisk ? "🌊" : strongSnowPhase ? "🌨️" : getWmoEmoji(best.code);
         const snowNote = snowDepthCm > 0 ? ` • Model kar örtüsü (doğrulanmadı): ${snowDepthCm} cm` : "";
         state.lastNear = nearSummary;
-        const topluluk = ensembleRainProb(alignedPrec, nowIdx, 2, 0.2);
         state.rainSoon = rainSoonHyst(localStorage.getItem("hava_rain_state") === "1", nearSummary, topluluk, 40, 25);
         localStorage.setItem("hava_rain_state", state.rainSoon ? "1" : "0");
         state.rainSoonText = (gozlem ? `📡 Şu an yağış ölçülüyor (${gozlem.kaynak}) • ` : "") + kisaYakinTakip(nearSummary, topluluk, isRain(heroKod) || isSnow(heroKod), gozlem ? gozlem.siddet : 0);

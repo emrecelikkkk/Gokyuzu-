@@ -368,8 +368,8 @@ function onOnRiviBasligi(serit, simdiYagis = false) {
   const karVar = serit.some(s => s.kod != null && [71, 73, 75, 77, 85, 86].includes(s.kod));
   const yagisVar = maxP >= 40 || toplamMm >= 0.5;
   let cumle;
-  if (!yagisVar && simdiYagis && !yagisPenceresi(serit)) cumle = `Şu an ${simdiYagis === "olcum" ? "yağış var" : "çok hafif yağış olabilir"}; modeller sonraki saatlerde belirgin yağış göstermiyor`;
-  else if (!yagisVar) cumle = yagisPenceresi(serit) ? "Önümüzdeki 12 saatte yalnızca çok hafif yağış olası" : "Önümüzdeki 12 saatte yağış beklenmiyor";
+  if (!yagisVar && simdiYagis && simdiYagis !== "topluluk" && !yagisPenceresi(serit)) cumle = `Şu an ${simdiYagis === "olcum" ? "yağış var" : "çok hafif yağış olabilir"}; modeller sonraki saatlerde belirgin yağış göstermiyor`;
+  else if (!yagisVar) cumle = yagisPenceresi(serit) || simdiYagis === "topluluk" ? "Önümüzdeki 12 saatte yalnızca çok hafif yağış olası" : "Önümüzdeki 12 saatte yağış beklenmiyor";
   else cumle = `Önümüzdeki 12 saatte ${karVar ? "kar" : "yağış"} olası${maxP > 0 ? ` (en yüksek %${maxP})` : ""}`;
   return `${cumle}, en düşük ${minT}°C`;
 }
@@ -598,7 +598,7 @@ function simdikiYagis(modelKod, metar, radar, sicaklik) {
 // Hem havalimanı hem radar kuru diyorsa modelin hafif yağışı "şu an" diye yazılmaz. Tek ölçüm yetmez:
 // radar dağ arkasını, havalimanı da birkaç km ötedeki yağışı kaçırabilir. Orta ve kuvvetli yağış koduna dokunulmaz.
 function olcumKuru(modelKod, havalimaniKuru, radar) {
-  return !!havalimaniKuru && !!radar && radar.nokta < 15 && radar.yakin < 15 && [51, 53, 55, 56, 57, 61, 66, 71, 77, 80, 85].includes(Number(modelKod));
+  return !!havalimaniKuru && !!radar && !dbzSiddet(radar.nokta) && !dbzSiddet(radar.yakin) && [51, 53, 55, 56, 57, 61, 66, 71, 77, 80, 85].includes(Number(modelKod));
 }
 // Sis kodu, aynı tahminin görüş mesafesiyle çelişiyorsa (5 km ve üstü) "kapalı" yapılır.
 const sisKodu = (kod, gorusM) => ((Number(kod) === 45 || Number(kod) === 48) && gorusM != null && Number(gorusM) >= 5000 ? 3 : kod);
