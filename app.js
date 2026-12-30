@@ -838,10 +838,14 @@
         models[3].min24 = Math.round(gunlukMin[0] + lapseL);
         models[3].max24 = Math.round(gunlukMax[0] + lapseL);
         const best = models[3];
+        const gorusler = res.hourly.visibility_best_match || res.hourly.visibility || [];
+        for (const k of ["weather_code_best_match", "weather_code"]) if (res.hourly[k]) res.hourly[k] = res.hourly[k].map((v, i) => sisKodu(v, gorusler[i]));
+        best.code = sisKodu(best.code, res.current.visibility_best_match ?? res.current.visibility);
         // Şu an yağış ölçülüyorsa (radar ya da 15 km içindeki havalimanı, en çok 75 dk önce) modelin yerine ölçüm yazılır
-        const olc = ist && ist.olcum, metar = olc && ist.istasyon.km <= 15 && Date.now() / 1000 - olc.ts < 75 * 60 ? metarYagis(olc.wx) : null;
+        const olc = ist && ist.olcum, olcTaze = olc && ist.istasyon.km <= 15 && Date.now() / 1000 - olc.ts < 75 * 60, metar = olcTaze ? metarYagis(olc.wx) : null;
         const gozlem = simdikiYagis(best.code, metar, radar, best.temp);
         if (gozlem) best.code = gozlem.kod;
+        else if (olcumKuru(best.code, olcTaze && olc.kuru, radar)) best.code = 3;
         const tempSpread = +(Math.max(...core.map(m => m.temp)) - Math.min(...core.map(m => m.temp))).toFixed(1);
         const precSpread = +(Math.max(...core.map(m => m.prec24)) - Math.min(...core.map(m => m.prec24))).toFixed(1);
         const probSpread = Math.round(Math.max(...core.map(m => m.prob24)) - Math.min(...core.map(m => m.prob24)));

@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
 const ctx = { Date }; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi','radarDbz','radarOzeti','metarYagis','simdikiYagis'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi','radarDbz','radarOzeti','metarYagis','simdikiYagis','olcumKuru','sisKodu'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -301,6 +301,11 @@ t('heavy echo overhead → shower', () => assert.strictEqual(F.simdikiYagis(3, n
 t('nearby echo alone does not claim rain', () => assert.strictEqual(F.simdikiYagis(3, null, { nokta: 0, yakin: 35 }, 12), null));
 t('nothing measured → model decides', () => assert.strictEqual(F.simdikiYagis(51, null, { nokta: 0, yakin: 0 }, 6), null));
 t('raining now is never followed by "yağış beklenmiyor"', () => assert.ok(F.onOnRiviBasligi([{ zaman: '07:00', yagisYuzde: 18, mm: 0, sicaklik: 5, kod: 45 }], 'olcum').startsWith('Şu an yağış var')));
+
+// Kahramanmaraş, 30 Aralık 08:55: havalimanı ve radar kuru, ekranda "Hafif Çisenti"
+t('airport and radar both dry → no model drizzle', () => assert.strictEqual(F.olcumKuru(51, true, { nokta: 0, yakin: 0 }), true));
+t('one dry source, nearby echo or heavier rain is not overruled', () => { assert.ok(!F.olcumKuru(51, true, null)); assert.ok(!F.olcumKuru(51, false, { nokta: 0, yakin: 0 })); assert.ok(!F.olcumKuru(51, true, { nokta: 0, yakin: 30 })); assert.ok(!F.olcumKuru(63, true, { nokta: 0, yakin: 0 })); });
+t('fog code with clear visibility becomes overcast', () => { assert.strictEqual(F.sisKodu(45, 23700), 3); assert.strictEqual(F.sisKodu(45, 600), 45); assert.strictEqual(F.sisKodu(45, null), 45); });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

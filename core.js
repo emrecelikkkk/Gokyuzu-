@@ -594,3 +594,11 @@ function simdikiYagis(modelKod, metar, radar, sicaklik) {
   const kod = metar && metar.oraj ? 95 : (kar ? [71, 73, 75] : saganak ? [80, 81, 82] : [61, 63, 65])[s - 1];
   return { kod, siddet: s, kaynak: [radar && dbzSiddet(radar.yakin) ? "radar" : "", metar ? "havalimanı" : ""].filter(Boolean).join(" ve ") };
 }
+
+// Hem havalimanı hem radar kuru diyorsa modelin hafif yağışı "şu an" diye yazılmaz. Tek ölçüm yetmez:
+// radar dağ arkasını, havalimanı da birkaç km ötedeki yağışı kaçırabilir. Orta ve kuvvetli yağış koduna dokunulmaz.
+function olcumKuru(modelKod, havalimaniKuru, radar) {
+  return !!havalimaniKuru && !!radar && radar.nokta < 15 && radar.yakin < 15 && [51, 53, 55, 56, 57, 61, 66, 71, 77, 80, 85].includes(Number(modelKod));
+}
+// Sis kodu, aynı tahminin görüş mesafesiyle çelişiyorsa (5 km ve üstü) "kapalı" yapılır.
+const sisKodu = (kod, gorusM) => ((Number(kod) === 45 || Number(kod) === 48) && gorusM != null && Number(gorusM) >= 5000 ? 3 : kod);

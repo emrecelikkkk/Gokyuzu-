@@ -316,12 +316,12 @@ async function olcumGetir(id, gun) {
 }
 // Son ölçüm (10 dk önbellek): bütün Türkiye tek istekte
 async function sonOlcum(id) {
-  let c = depo.oku("canli2", 10 * 60000);
+  let c = depo.oku("canli3", 10 * 60000);
   if (!c) {
     const j = JSON.parse(await metinAl("https://mesonet.agron.iastate.edu/api/1/currents.json?network=TR__ASOS", 12000));
     const v = {};
-    for (const x of j.data || []) { const ts = Date.parse(x.utc_valid) / 1000; if (ts && typeof x.tmpf === "number") v[x.station] = { ts, t: Math.round((x.tmpf - 32) / 1.8), wx: x.wxcodes || "" }; }
-    depo.yaz("canli2", v); c = { v };
+    for (const x of j.data || []) { const ts = Date.parse(x.utc_valid) / 1000; if (ts && typeof x.tmpf === "number") v[x.station] = { ts, t: Math.round((x.tmpf - 32) / 1.8), wx: x.wxcodes || "", kuru: !!x.raw && !/ \/\/( |$)/.test(x.raw) && !metarYagis(x.wxcodes) }; }
+    depo.yaz("canli3", v); c = { v };
   }
   return c.v[id] || null;
 }
