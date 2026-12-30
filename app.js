@@ -729,7 +729,8 @@
         const hamAnahtar = `${lat},${lon}`;
         const hamVar = hamKullan && state.ham && state.ham.anahtar === hamAnahtar;
         // En yakın istasyon: öğrenme arka planda sürer; geç gelirse ekran yeni istek atmadan yeniden çizilir
-        const istP = istasyonBilgisi(lat, lon).catch(() => null);
+        const istP = hamVar ? state.ham.istP : istasyonBilgisi(lat, lon).catch(() => null);
+        const radarP = hamVar ? state.ham.radarP : radarNokta(lat, lon).catch(() => null);
         const payP = paylariYukle();
         const [tahmin, scanRes, resolved, ensRes, aqRes] = hamVar ? state.ham.veri : await Promise.all([
           tahminGetir(url, lat, lon, signal),
@@ -740,16 +741,20 @@
         ]);
 
         const GEC = {};
-        const istSonuc = await Promise.race([istP, new Promise(r => setTimeout(() => r(GEC), hamVar ? 5000 : 1200))]);
+        const istSonuc = await Promise.race([istP, new Promise(r => setTimeout(() => r(GEC), hamVar ? 300 : 1200))]);
+        const radarSonuc = await Promise.race([radarP, new Promise(r => setTimeout(() => r(GEC), hamVar ? 300 : 1200))]);
         await Promise.race([payP, new Promise(r => setTimeout(r, 1500))]);
         if (signal.aborted) return;
         if (!hamVar) {
           if (ensRes) ensRes.hourly = yagisSaatiDuzelt(ensRes.hourly);
-          state.ham = { anahtar: hamAnahtar, veri: [tahmin, scanRes, resolved, ensRes, aqRes] };
+          state.ham = { anahtar: hamAnahtar, veri: [tahmin, scanRes, resolved, ensRes, aqRes], istP, radarP };
           state.lastLoadAt = Date.now();
         }
+        const yenidenCiz = x => { if (x && !signal.aborted && state.ham && state.ham.anahtar === hamAnahtar) loadAllWeatherData(false, true); };
+        if (radarSonuc === GEC && !hamVar) radarP.then(yenidenCiz);
+        const radar = radarSonuc === GEC ? null : radarSonuc;
         const istHam = istSonuc === GEC ? null : istSonuc;
-        if (istSonuc === GEC && !hamVar) istP.then(x => { if (x && !signal.aborted && state.ham && state.ham.anahtar === hamAnahtar) loadAllWeatherData(false, true); });
+        if (istSonuc === GEC && !hamVar) istP.then(yenidenCiz);
         const res = tahmin.res, yedekMi = tahmin.kaynak === "met";
         // Öğrenilen sapma ECMWF/ICON içindir; yedek kaynağa uygulanmaz (son ölçüm düzeltmesi geçerlidir)
         const ist = istHam && yedekMi ? { ...istHam, bilgi: null, sinama: null } : istHam;
@@ -833,6 +838,10 @@
         models[3].min24 = Math.round(gunlukMin[0] + lapseL);
         models[3].max24 = Math.round(gunlukMax[0] + lapseL);
         const best = models[3];
+        // Şu an yağış ölçülüyorsa (radar ya da 15 km içindeki havalimanı, en çok 75 dk önce) modelin yerine ölçüm yazılır
+        const olc = ist && ist.olcum, metar = olc && ist.istasyon.km <= 15 && Date.now() / 1000 - olc.ts < 75 * 60 ? metarYagis(olc.wx) : null;
+        const gozlem = simdikiYagis(best.code, metar, radar, best.temp);
+        if (gozlem) best.code = gozlem.kod;
         const tempSpread = +(Math.max(...core.map(m => m.temp)) - Math.min(...core.map(m => m.temp))).toFixed(1);
         const precSpread = +(Math.max(...core.map(m => m.prec24)) - Math.min(...core.map(m => m.prec24))).toFixed(1);
         const probSpread = Math.round(Math.max(...core.map(m => m.prob24)) - Math.min(...core.map(m => m.prob24)));
@@ -912,7 +921,7 @@
         const precArr = res.hourly.precipitation_best_match || res.hourly.precipitation || [];
         const ilkSaatHizi = ilkSaatlerYagisHizi(precArr, nowIdx, 2);
         const heroHiz = Math.max(yagisHizi ?? 0, ilkSaatHizi ?? 0);
-        const heroKod = kardanKodu(tutarliYagisKodu(best.code, heroHiz), effectiveTemp, heroHiz);
+        const heroKod = gozlem ? gozlem.kod : kardanKodu(tutarliYagisKodu(best.code, heroHiz), effectiveTemp, heroHiz);
 
         // Gündüz/gece: verilen andaki yerel güneş doğuş-batışına göre (astronomik hesap).
         // Kutup gündüzü/gecesinde hesap yapılamazsa gündüz varsayılır.
@@ -939,6 +948,7 @@
         // Yükseklik düzeltmesi şeride de uygulanır (hero ile aynı sıcaklık görünsün)
         const seritHourly = { ...karmaHourly, temperature_2m_best_match: (karmaHourly.temperature_2m_best_match || karmaHourly.temperature_2m || []).map(v => (v == null ? v : Number(v) + lapseL)) };
         const serit = saatlikSerit(seritHourly, nowIdx, 12, state.tz, ms => fmtTime(ms, state.tz), isDayAt);
+        if (gozlem && serit[0]) serit[0].simge = saatSimgesi(gozlem.kod, isDayNow);
         document.getElementById("hourStrip").innerHTML = serit.map(x => `
           <div class="hs-item">
             <div class="hs-t">${escHtml(x.zaman)}</div>
@@ -949,7 +959,7 @@
             <div class="hs-s">${Number.isFinite(x.sicaklik) ? x.sicaklik + "°" : "—"}</div>
           </div>`).join("");
         const yagisCum = yagisCumlesi(yagisPenceresi(serit));
-        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit) + "." + (yagisCum ? " " + yagisCum : "");
+        document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit, gozlem ? "olcum" : isRain(heroKod) || isSnow(heroKod)) + "." + (yagisCum ? " " + yagisCum : "");
         document.getElementById("stripNote").textContent = `${yedekMi ? "Yedek kaynakta yağış olasılığı yok, yalnızca miktar gösterilir." : "Yağış %, modelin olasılık tahminidir."} Bugün toplam yağış: ${best.prec24} mm.`;
 
         // Hero & Özet
@@ -988,8 +998,8 @@
         const topluluk = ensembleRainProb(alignedPrec, nowIdx, 2, 0.2);
         state.rainSoon = rainSoonHyst(localStorage.getItem("hava_rain_state") === "1", nearSummary, topluluk, 40, 25);
         localStorage.setItem("hava_rain_state", state.rainSoon ? "1" : "0");
-        state.rainSoonText = kisaYakinTakip(nearSummary, topluluk, isRain(heroKod) || isSnow(heroKod));
-        document.getElementById("nearTrackDetail").textContent = kisaYakinTakip(nearSummary, topluluk, isRain(heroKod) || isSnow(heroKod));
+        state.rainSoonText = (gozlem ? `📡 Şu an yağış ölçülüyor (${gozlem.kaynak}) • ` : "") + kisaYakinTakip(nearSummary, topluluk, isRain(heroKod) || isSnow(heroKod), gozlem ? gozlem.siddet : 0);
+        document.getElementById("nearTrackDetail").textContent = state.rainSoonText;
 
         const phaseStrip = document.getElementById("phaseAlertStrip");
         phaseStrip.classList.remove("show", "danger");

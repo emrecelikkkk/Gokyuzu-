@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
 const ctx = { Date }; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi','radarDbz','radarOzeti','metarYagis','simdikiYagis'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -287,6 +287,20 @@ const mmSerit = a => a.map((mm, i) => ({ zaman: String((22 + i) % 24).padStart(2
 t('all wet spells are in the sentence', () => assert.strictEqual(F.yagisCumlesi(F.yagisPenceresi(mmSerit([0, 0, 0, .3, .7, .2, 0, 0, .1, .9, .9, .8]))), 'Yağış 01:00–03:00 ve 06:00–09:00 arası, toplam ~3,9 mm bekleniyor.'));
 t('single spell sentence unchanged', () => assert.strictEqual(F.yagisCumlesi(F.yagisPenceresi(mmSerit([.1, .1, 0]))), 'Yağış 22:00–23:00 arası, toplam ~0,2 mm bekleniyor.'));
 t('three spells are summarised as intermittent', () => assert.strictEqual(F.yagisCumlesi(F.yagisPenceresi(mmSerit([.1, 0, .2, 0, .3]))), 'Yağış 22:00–02:00 arası aralıklı, toplam ~0,6 mm bekleniyor.'));
+
+// Kahramanmaraş, 30 Aralık 07:09: dışarıda sağanak, ekranda "Hafif Çisenti"
+t('radar colours map to dBZ', () => { assert.strictEqual(F.radarDbz(0, 0x55, 0x88, 255), 30); assert.strictEqual(F.radarDbz(0xff, 0xaa, 0, 255), 40); assert.strictEqual(F.radarDbz(0xde, 0xd0, 0x97, 0xbe), 0); assert.strictEqual(F.radarDbz(0, 0, 0, 0), 0); });
+t('radar summary: near cell seen, single noise pixel ignored', () => {
+  const n = 64, v = new Uint8ClampedArray(n * n * 4), boya = (x, y) => v.set([0, 0x55, 0x88, 255], ((32 + y) * n + 32 + x) * 4);
+  boya(0, 0); assert.deepStrictEqual(plain(F.radarOzeti(v, n, 1)), { nokta: 0, yakin: 0 });
+  for (let i = 0; i < 4; i++) boya(-3, i); assert.deepStrictEqual(plain(F.radarOzeti(v, n, 1)), { nokta: 0, yakin: 30 });
+});
+t('METAR weather codes', () => { assert.strictEqual(F.metarYagis('-RA').siddet, 1); assert.strictEqual(F.metarYagis('+SHRA').siddet, 3); assert.ok(F.metarYagis('SHRA').saganak); assert.ok(F.metarYagis('SN').kar); for (const w of ['', 'VCSH', 'BR', 'FG', 'RERA']) assert.strictEqual(F.metarYagis(w), null, w); });
+t('airport rain + strong cell nearby → not drizzle', () => assert.strictEqual(F.simdikiYagis(51, F.metarYagis('-RA'), { nokta: 0, yakin: 30 }, 6).kod, 63));
+t('heavy echo overhead → shower', () => assert.strictEqual(F.simdikiYagis(3, null, { nokta: 40, yakin: 41 }, 12).kod, 82));
+t('nearby echo alone does not claim rain', () => assert.strictEqual(F.simdikiYagis(3, null, { nokta: 0, yakin: 35 }, 12), null));
+t('nothing measured → model decides', () => assert.strictEqual(F.simdikiYagis(51, null, { nokta: 0, yakin: 0 }, 6), null));
+t('raining now is never followed by "yağış beklenmiyor"', () => assert.ok(F.onOnRiviBasligi([{ zaman: '07:00', yagisYuzde: 18, mm: 0, sicaklik: 5, kod: 45 }], 'olcum').startsWith('Şu an yağış var')));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

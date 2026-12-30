@@ -293,11 +293,11 @@ function tutarliYagisKodu(code, mmPerHour) {
 // ---- Sonraki 2 saat: kısa, tek cümlelik özet ----
 // Ayrıntılar (mm, topluluk oranı) cümlenin sonunda kısa parantez/ek olarak gelir.
 // simdiYagis: ekranda yazan durum yağışlı mı. Yağış varken ya da topluluğun %40'ı yağış derken "beklenmiyor" denmez.
-function kisaYakinTakip(nearSummary, topluluk, simdiYagis = false) {
+function kisaYakinTakip(nearSummary, topluluk, simdiYagis = false, siddet = 0) {
   if (!nearSummary) return "Sonraki 2 saat için veri yok";
   let ana;
   if (nearSummary.onset === 0) ana = "önümüzdeki saatlerde yağış olası";
-  else if (simdiYagis || (nearSummary.onset < 0 && topluluk != null && topluluk >= 40)) ana = `sonraki 2 saatte ${nearSummary.sum < 0.5 ? "hafif " : ""}yağış olası`;
+  else if (simdiYagis || (nearSummary.onset < 0 && topluluk != null && topluluk >= 40)) ana = `sonraki 2 saatte ${nearSummary.sum < 0.5 && siddet < 2 ? "hafif " : ""}yağış ${siddet ? "sürebilir" : "olası"}`;
   else if (nearSummary.onset > 0) ana = `${nearSummary.onset} saat içinde yağış olası`;
   else ana = "sonraki 2 saatte yağış beklenmiyor";
   const mm = nearSummary.sum > 0 ? ` (~${String(nearSummary.sum).replace(".", ",")} mm / 2 sa)` : "";
@@ -360,7 +360,7 @@ function saatlikSerit(hourly, startIdx, count, tz, fmt, isDayFn) {
 }
 
 // 12 saatlik tek cümlelik başlık (yalnızca şerit verisinden üretilir, uydurma yoktur)
-function onOnRiviBasligi(serit) {
+function onOnRiviBasligi(serit, simdiYagis = false) {
   if (!serit || !serit.length) return "Önümüzdeki saatler için veri yok";
   const maxP = Math.max(...serit.map(s => s.yagisYuzde));
   const toplamMm = serit.reduce((a, s) => a + s.mm, 0);
@@ -368,7 +368,8 @@ function onOnRiviBasligi(serit) {
   const karVar = serit.some(s => s.kod != null && [71, 73, 75, 77, 85, 86].includes(s.kod));
   const yagisVar = maxP >= 40 || toplamMm >= 0.5;
   let cumle;
-  if (!yagisVar) cumle = yagisPenceresi(serit) ? "Önümüzdeki 12 saatte yalnızca çok hafif yağış olası" : "Önümüzdeki 12 saatte yağış beklenmiyor";
+  if (!yagisVar && simdiYagis && !yagisPenceresi(serit)) cumle = `Şu an ${simdiYagis === "olcum" ? "yağış var" : "çok hafif yağış olabilir"}; modeller sonraki saatlerde belirgin yağış göstermiyor`;
+  else if (!yagisVar) cumle = yagisPenceresi(serit) ? "Önümüzdeki 12 saatte yalnızca çok hafif yağış olası" : "Önümüzdeki 12 saatte yağış beklenmiyor";
   else cumle = `Önümüzdeki 12 saatte ${karVar ? "kar" : "yağış"} olası${maxP > 0 ? ` (en yüksek %${maxP})` : ""}`;
   return `${cumle}, en düşük ${minT}°C`;
 }
@@ -545,4 +546,51 @@ function kardanKodu(code, tempC, mmH) {
   if (!yagisKodlari.includes(c)) return c;
   if (t > 2 || r < 0.05) return c;
   return r >= 1 ? 73 : 71;
+}
+
+// ==== Şu anki yağış: ölçüm (radar + havalimanı) ====
+// Modeller yerel sağanağı kaçırabilir; "şu an" bilgisi ölçüm varsa ölçümden yazılır.
+// RainViewer "Universal Blue" renkleri: 15 dBZ'den başlayarak 1'er dBZ. Altındaki renkler yarı saydamdır.
+const RADAR_RENK = "88ddee 6cd1eb 51c5e8 36bae5 1baee2 00a3e0 009ad5 0091ca 0088bf 007fb4 0077aa 0070a3 00699c 006295 005b8e 005588 005180 004e78 004a70 004768 ffee00 ffe000 ffd200 ffc500 ffb700 ffaa00 ff9f00 ff9500 ff8b00 ff8100 ff4400 f23600 e62800 d91b00 cd0d00 c10000 a80000 8f0000 760000 5d0000 ffaaff"
+  .split(" ").map(h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16)]);
+function radarDbz(r, g, b, a) {
+  if (a < 250) return 0;
+  let en = 0, uz = Infinity;
+  RADAR_RENK.forEach((c, i) => { const u = (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2; if (u < uz) { uz = u; en = i; } });
+  return uz > 1200 ? 0 : 15 + en;
+}
+// Merkezi konum olan kare görüntü (RGBA) → tam üstteki (1,5 km) ve yakındaki (5 km) yağış yankısı.
+// Tek tük parazit noktası sayılmasın diye en yüksek değil, dördüncü en yüksek değer alınır.
+function radarOzeti(veri, boy, kmPiksel) {
+  const m = boy / 2, R = Math.ceil(5 / kmPiksel), nokta = [], yakin = [];
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+    const km = Math.hypot(x, y) * kmPiksel; if (km > 5) continue;
+    const i = (Math.floor(m + y) * boy + Math.floor(m + x)) * 4, d = radarDbz(veri[i], veri[i + 1], veri[i + 2], veri[i + 3]);
+    yakin.push(d); if (km <= 1.5) nokta.push(d);
+  }
+  const sec = l => l.sort((p, q) => q - p)[Math.min(3, l.length - 1)] || 0;
+  return { nokta: sec(nokta), yakin: sec(yakin) };
+}
+// dBZ → şiddet: 20 ≈ 0,6 mm/sa, 28 ≈ 2 mm/sa, 38 ≈ 9 mm/sa (Marshall-Palmer)
+const dbzSiddet = d => (d >= 38 ? 3 : d >= 28 ? 2 : d >= 20 ? 1 : 0);
+// METAR hava kodu ("-RA", "+SHRA", "TSRA", "SN" …). VC (çevrede) ve RE (geçmiş) sayılmaz.
+function metarYagis(wx) {
+  let en = null;
+  for (const k of String(wx || "").toUpperCase().split(/\s+/)) {
+    if (/^(VC|RE)/.test(k) || !/(RA|DZ|SN|SG|PL|GR|GS)/.test(k)) continue;
+    const siddet = k[0] === "+" ? 3 : k[0] === "-" || /^DZ/.test(k) ? 1 : 2;
+    if (!en || siddet > en.siddet) en = { siddet, kar: /SN|SG/.test(k) && !/RA|DZ/.test(k), saganak: /SH/.test(k), oraj: /TS/.test(k) };
+  }
+  return en;
+}
+// metar: metarYagis sonucu ya da null; radar: radarOzeti sonucu ya da null. Ölçülen yağış yoksa null (model yazar).
+// 5 km içindeki yankı tek başına "yağıyor" demek değildir; yalnızca yağış başka yoldan da biliniyorsa şiddeti yükseltir.
+function simdikiYagis(modelKod, metar, radar, sicaklik) {
+  const ust = radar ? dbzSiddet(radar.nokta) : 0;
+  if (!metar && !ust && !(modelKod >= 51 && radar && dbzSiddet(radar.yakin))) return null;
+  const s = Math.max(metar ? metar.siddet : 0, ust, radar ? dbzSiddet(radar.yakin) : 0);
+  const kar = metar ? metar.kar : sicaklik <= 1;
+  const saganak = !kar && ((metar && metar.saganak) || (radar && Math.max(radar.nokta, radar.yakin) >= 35));
+  const kod = metar && metar.oraj ? 95 : (kar ? [71, 73, 75] : saganak ? [80, 81, 82] : [61, 63, 65])[s - 1];
+  return { kod, siddet: s, kaynak: [radar && dbzSiddet(radar.yakin) ? "radar" : "", metar ? "havalimanı" : ""].filter(Boolean).join(" ve ") };
 }

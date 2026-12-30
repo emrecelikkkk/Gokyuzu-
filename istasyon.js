@@ -316,14 +316,26 @@ async function olcumGetir(id, gun) {
 }
 // Son ölçüm (10 dk önbellek): bütün Türkiye tek istekte
 async function sonOlcum(id) {
-  let c = depo.oku("canli", 10 * 60000);
+  let c = depo.oku("canli2", 10 * 60000);
   if (!c) {
     const j = JSON.parse(await metinAl("https://mesonet.agron.iastate.edu/api/1/currents.json?network=TR__ASOS", 12000));
     const v = {};
-    for (const x of j.data || []) { const ts = Date.parse(x.utc_valid) / 1000; if (ts && typeof x.tmpf === "number") v[x.station] = { ts, t: Math.round((x.tmpf - 32) / 1.8) }; }
-    depo.yaz("canli", v); c = { v };
+    for (const x of j.data || []) { const ts = Date.parse(x.utc_valid) / 1000; if (ts && typeof x.tmpf === "number") v[x.station] = { ts, t: Math.round((x.tmpf - 32) / 1.8), wx: x.wxcodes || "" }; }
+    depo.yaz("canli2", v); c = { v };
   }
   return c.v[id] || null;
+}
+// Konumun üstündeki son radar görüntüsü (30 dakikadan eskiyse kullanılmaz)
+async function radarNokta(lat, lon) {
+  const j = JSON.parse(await metinAl("https://api.rainviewer.com/public/weather-maps.json", 6000));
+  const f = ((j.radar && j.radar.past) || []).slice(-1)[0];
+  if (!f || Date.now() / 1000 - f.time > 1800) return null;
+  const boy = 256, img = new Image(); img.crossOrigin = "anonymous";
+  await new Promise((ok, hata) => { img.onload = ok; img.onerror = hata; setTimeout(hata, 8000); img.src = `${j.host}${f.path}/${boy}/7/${lat}/${lon}/2/0_0.png`; });
+  const c = document.createElement("canvas"); c.width = c.height = boy;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const km = 40075 * Math.cos(lat * Math.PI / 180) / (256 * 2 ** 7);
+  return { ts: f.time, ...radarOzeti(x.getImageData(0, 0, boy, boy).data, boy, km) };
 }
 const oncekiTahmin = (s, gun) => metinAl(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&elevation=${s.yuk}&hourly=temperature_2m_previous_day1&models=${OGR_MODELLER.join(",")}&past_days=${gun}&forecast_days=1&timeformat=unixtime&timezone=GMT`, 25000).then(JSON.parse);
 // Türkiye geneli karma payları: Doğruluk deposu haftada bir ölçer, uygulama günde bir kendiliğinden okur.
