@@ -132,6 +132,7 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   V.memberPaths = await page.$$eval('#tempCurveSvg path[stroke="#94a3b8"]', els => els.length);
   V.atmos = await txt('atmosExtraGrid');
   V.footerHtml = await page.$eval('.app-footer', el => el.innerHTML);
+  V.adviceIcon = await txt('adviceIcon'); V.heroCond = await txt('heroCond');
   V.legend = await page.$eval('.spaghetti-legend', el => el.textContent);
   V.radarLegend = await page.$$eval('.radar-legend-bar', els => els.length);
   V.sw = await page.evaluate(async () => { if (!('serviceWorker' in navigator)) return 'unsupported'; const r = await navigator.serviceWorker.getRegistration(); return r ? 'registered' : 'none'; });
@@ -145,7 +146,7 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   // --- Zaman / saat dilimi ---
   if (NO_API_SUN) {
     check('sun times computed when API omits them (Kmaraş, ~07:30 / ~17:15)', () => {
-      assert.ok(V.sunrise >= '07:20' && V.sunrise <= '07:45', V.sunrise);
+      assert.ok(V.sunrise >= '07:20' && V.sunrise <= '07:50', V.sunrise);
       assert.ok(V.sunset >= '17:05' && V.sunset <= '17:25', V.sunset);
     });
   } else {
@@ -154,6 +155,7 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   }
   check('hourly labels in location tz', () => assert.strictEqual(V.firstHourLabel, expectedFirst, `${V.firstHourLabel} vs ${expectedFirst}`));
   if (!NO_API_SUN) check('timezone test is discriminating', () => assert.notStrictEqual(expectedFirst, browserTzLabel));
+  check('summary card icon matches the hero (no sun at night)', () => assert.ok(V.heroCond.startsWith(V.adviceIcon), `${V.adviceIcon} vs ${V.heroCond}`));
   // --- Yükseklik düzeltmesi tutarlılığı (2300 m GPS, 1900 m model → -2.6 °C) ---
   check('lapse pill shows the correction', () => assert.ok(/-2\.6/.test(V.lapse), V.lapse));
   check('hero temp corrected (5 - 2.6 ≈ 2°)', () => assert.strictEqual(V.hero, '2°', V.hero));

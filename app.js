@@ -774,7 +774,7 @@
         const altDiffM = hasGpsAlt ? yuk.farkM : 0;
         const lapseL = yuk.delta;
 
-        const updatedAt = new Date(tahmin.at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+        const updatedAt = fmtTime(tahmin.at, state.tz);
         const elevLabel = hasGpsAlt
           ? `GPS rakım ${state.gpsAltitude} m (model ${modelElevationM} m)`
           : `rakım ${modelElevationM} m`;
@@ -984,7 +984,8 @@
           : "mild";
         state.lastCatKey = catKey;
         state.lastConsTemp = effectiveTemp;
-        state.lastBestCode = best.code;
+        // Özet kartı ve bildirim, ekranda yazan durumla aynı simgeyi kullanır (gece güneş görünmesin)
+        state.lastIcon = heroSimgesi(heroKod, isDayNow, getWmoEmoji(heroKod));
 
         function applyCurrentAdvice() {
           const allMsgs = filterAdviceMsgs(DIALECT_DAYS.flatMap(pack => pack[state.lastCatKey]), state.lastCatKey, state.lastConsTemp);
@@ -993,12 +994,12 @@
             msg = allMsgs[(allMsgs.indexOf(msg) + 1) % allMsgs.length];
           }
           document.getElementById("dailyAdviceMain").textContent = msg;
-          state.lastSummary = { icon: getWmoEmoji(state.lastBestCode), temp: state.lastConsTemp, advice: msg };
+          state.lastSummary = { icon: state.lastIcon, temp: state.lastConsTemp, advice: msg };
         }
         window._applyCurrentAdvice = applyCurrentAdvice;
         applyCurrentAdvice();
 
-        document.getElementById("adviceIcon").textContent = rainOnSnowRisk ? "🌊" : strongSnowPhase ? "🌨️" : getWmoEmoji(best.code);
+        document.getElementById("adviceIcon").textContent = rainOnSnowRisk ? "🌊" : strongSnowPhase ? "🌨️" : state.lastIcon;
         const snowNote = snowDepthCm > 0 ? ` • Model kar örtüsü (doğrulanmadı): ${snowDepthCm} cm` : "";
         state.lastNear = nearSummary;
         state.rainSoon = rainSoonHyst(localStorage.getItem("hava_rain_state") === "1", nearSummary, topluluk, 40, 25);
