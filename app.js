@@ -976,19 +976,18 @@
         document.getElementById("hybridConsistencyText").textContent = yedekMi ? "Tek kaynak: MET Norway" : `Uyum İndeksi (sezgisel) %${score}`;
         document.getElementById("heroFreezingPill").textContent = `0°C İzotermi: ${currentFreezingM ?? "—"} m`;
 
-        const catKey = (isSnow(best.code) || strongSnowPhase) ? "snow"
-          : effectiveTemp <= 2 ? "cold"
-          : best.wind >= 35 ? "wind"
-          : (best.prec24 >= 3 || rainOnSnowRisk || isRain(heroKod)) ? "rain"
-          : effectiveTemp >= 32 ? "hot"
-          : "mild";
+        const catKey = tavsiyeTuru({
+          kar: isSnow(best.code) || strongSnowPhase, sicaklik: effectiveTemp, hissedilen: best.app, ruzgar: best.wind,
+          yagis: best.prec24 >= 3 || rainOnSnowRisk || isRain(heroKod)
+        });
         state.lastCatKey = catKey;
         state.lastConsTemp = effectiveTemp;
+        state.lastFeels = best.app;
         // Özet kartı ve bildirim, ekranda yazan durumla aynı simgeyi kullanır (gece güneş görünmesin)
         state.lastIcon = heroSimgesi(heroKod, isDayNow, getWmoEmoji(heroKod));
 
         function applyCurrentAdvice() {
-          const allMsgs = filterAdviceMsgs(DIALECT_DAYS.flatMap(pack => pack[state.lastCatKey]), state.lastCatKey, state.lastConsTemp);
+          const allMsgs = filterAdviceMsgs(DIALECT_DAYS.flatMap(pack => pack[state.lastCatKey]), state.lastCatKey, state.lastConsTemp, state.lastFeels);
           let msg = allMsgs[Math.floor(Math.random() * allMsgs.length)];
           if (allMsgs.length > 1 && state.lastSummary && msg === state.lastSummary.advice) {
             msg = allMsgs[(allMsgs.indexOf(msg) + 1) % allMsgs.length];
@@ -1055,6 +1054,7 @@
           : windVal >= 35 ? { label: "Rüzgarlı", cls: "badge-warn", sub: `${windVal} km/sa rüzgar` }
           : (visClass === "fog" || best.code === 45 || best.code === 48) ? { label: "Sisli", cls: "badge-warn", sub: "Görüş düşük olabilir" }
           : Number(best.app) <= 0 ? { label: "Çok Soğuk", cls: "badge-warn", sub: `Hissedilen ${best.app}°` }
+          : Number(best.app) <= 2 ? { label: "Uygun", cls: "badge-good", sub: `Hissedilen ${best.app}° • sıkı giyinin` }
           : Number(best.app) >= 35 ? { label: "Çok Sıcak", cls: "badge-warn", sub: `Hissedilen ${best.app}°` }
           : { label: "Çok Uygun", cls: "badge-good", sub: "Açık hava keyfi" };
 

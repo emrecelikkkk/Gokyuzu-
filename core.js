@@ -251,21 +251,32 @@ function strongSnowPhaseFlag(hasPrecip, freezingDiffM, tempC) {
 // ---- Özet metni filtresi: hava ve konumla uyumsuz ifadeleri eler ----
 // Bölgesel ifadeler (Trakya, Palandöken, Erciyes, Sarıkamış, Erzurum, Kars, Kayseri, Ahır Dağı) konuma özgü, genel metinde yer almamalı; sert ifadeler ılık havada söylenmez;
 // kar ifadeleri kar kategorisi dışında kullanılmaz. Hepsi elenirse özgün liste döner (boş kalmasın).
-function filterAdviceMsgs(msgs, catKey, tempC) {
-  const t = Number(tempC);
+// Özet sözünün türü. Ilıman görünen havada hissedilen 2°C ya da altındaysa soğuk sözleri seçilir.
+function tavsiyeTuru({ kar, sicaklik, hissedilen, ruzgar, yagis }) {
+  if (kar) return "snow";
+  if (sicaklik <= 2) return "cold";
+  if (ruzgar >= 35) return "wind";
+  if (yagis) return "rain";
+  if (sicaklik >= 32) return "hot";
+  return hissedilen != null && Number(hissedilen) <= 2 ? "cold" : "mild";
+}
+// Ayaz ve buz sözleri gerçek sıcaklığa, ince giyim sözleri hissedilene bakar.
+function filterAdviceMsgs(msgs, catKey, tempC, feelsC = tempC) {
+  const t = Number(tempC), his = Number(feelsC);
   const kabul = m => {
     if (/Trakya|Palandöken|Erciyes|Sarıkamış|Erzurum|\bKars\b|Kayseri|Ahır Dağı/i.test(m)) return false;
     if (catKey !== "snow" && /\bkar|lapa/i.test(m)) return false;
     if (Number.isFinite(t) && t > 0 && /ayaz|jilet|dondurucu|buzluk|dondu|donuyor/i.test(m)) return false;
     if (Number.isFinite(t) && t > -3 && /jilet|dondurucu/i.test(m)) return false;
     // Soğukta (hissedilen ≤ 5°C) ince giyimi öneren mesajlar gösterilmez
-    if (Number.isFinite(t) && t <= 5 && /ince (ceket|bir|giy|kıyafet)|hafif giy|hafif kıyafet|tişört|kısa kol|\bşort/i.test(m)) return false;
+    if (Number.isFinite(t) && t > 3 && /buzlan|buz kes|buz gel/i.test(m)) return false;
+    if (Number.isFinite(his) && his <= 5 && /ince (ceket|bir|giy|kıyafet)|hafif giy|hafif kıyafet|tişört|kısa kol|\bşort/i.test(m)) return false;
     return true;
   };
   const sonuc = msgs.filter(kabul);
   if (sonuc.length) return sonuc;
   // Tüm mesajlar elendiyse soğukta güvenli varsayılan; diğer durumlarda eski davranış
-  if (Number.isFinite(t) && t <= 5) return ["Hava soğuk: katmanlı ve sıcak giyinin."];
+  if (Number.isFinite(his) && his <= 5) return ["Hava soğuk: katmanlı ve sıcak giyinin."];
   return msgs;
 }
 

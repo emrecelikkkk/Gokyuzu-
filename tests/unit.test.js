@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
 const ctx = { Date }; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi','radarDbz','radarOzeti','metarYagis','simdikiYagis','olcumKuru','sisKodu'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tavsiyeTuru','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi','radarDbz','radarOzeti','metarYagis','simdikiYagis','olcumKuru','sisKodu'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -167,6 +167,10 @@ t('harsh cold phrase removed at +2 C', () => assert.deepStrictEqual(F.filterAdvi
 t('harsh phrase kept at -6 C', () => assert.strictEqual(F.filterAdviceMsgs(['dışarısı jilet gibi kesiyor'], 'cold', -6).length, 1));
 t('other regional names removed too (Sarıkamış, Kars)', () => assert.deepStrictEqual(F.filterAdviceMsgs(['Sarıkamış soğuğu gelmiş', 'Kars ayazı var', 'Sıcak çorba'], 'cold', 2), ['Sıcak çorba']));
 t('freezing exaggeration removed above 0 C', () => assert.deepStrictEqual(F.filterAdviceMsgs(['Kulaklar dondu, kalın giy', 'Ilık hava'], 'cold', 1), ['Ilık hava']));
+// Kahramanmaraş, 1 Ocak: 5,4°, hissedilen 2°; "ince bir ceket al yeter" yazıyordu
+const HV = { kar: false, sicaklik: 5.4, hissedilen: 2, ruzgar: 3, yagis: false };
+t('mild air that feels cold gets cold advice', () => { assert.strictEqual(F.tavsiyeTuru(HV), 'cold'); assert.strictEqual(F.tavsiyeTuru({ ...HV, hissedilen: 4 }), 'mild'); assert.strictEqual(F.tavsiyeTuru({ ...HV, yagis: true }), 'rain'); assert.strictEqual(F.tavsiyeTuru({ ...HV, kar: true }), 'snow'); });
+t('thin clothing follows the felt temperature, ice follows the real one', () => assert.deepStrictEqual(F.filterAdviceMsgs(['ince bir ceket al yeter', 'akşam buzlanmaya dikkat', 'sıkı sarın'], 'cold', 5.4, 2), ['sıkı sarın']));
 t('never returns empty list', () => assert.strictEqual(F.filterAdviceMsgs(['Trakya'], 'rain', 5).length, 1));
 
 console.log('precipitation type consistency');
