@@ -613,3 +613,59 @@ function olcumKuru(modelKod, havalimaniKuru, radar) {
 }
 // Sis kodu, aynı tahminin görüş mesafesiyle çelişiyorsa (5 km ve üstü) "kapalı" yapılır.
 const sisKodu = (kod, gorusM) => ((Number(kod) === 45 || Number(kod) === 48) && gorusM != null && Number(gorusM) >= 5000 ? 3 : kod);
+
+// ---- Yağış ne zaman geliyor? (10 güne kadar) ----
+// Her modelin saatlik yağışı yerel günlere bölünür. Gün, modellerin yarısından çoğu en az 0,5 mm verirse yağışlı sayılır.
+// En az iki modelin verisi olmayan güne gelince durulur (yedek kaynakta tek model vardır). Bugün için yalnızca kalan saatler sayılır.
+const YAGIS_GUN_MM = 0.5;
+function yagisGunleri(hourly, startIdx, utcOffS) {
+  const h = hourly || {}, zaman = h.time || [], GUN_S = 86400, of = Number(utcOffS) || 0;
+  let kaynak = [["ECMWF", "_ecmwf_ifs025"], ["ICON", "_icon_seamless"], ["GFS", "_gfs_seamless"]].filter(([, s]) => (h["precipitation" + s] || []).some(v => v != null));
+  const tek = !kaynak.length;
+  if (tek) kaynak = [["MET Norway", ""]];
+  const gunNo = i => Math.floor((zaman[i] + of) / GUN_S), ilk = gunNo(startIdx), out = [];
+  for (let g = 0; g < 10; g++) {
+    const ix = []; for (let i = startIdx; i < zaman.length; i++) if (gunNo(i) === ilk + g) ix.push(i);
+    if (!ix.length || (g > 0 && ix.length < 20)) break;
+    const oylar = [];
+    for (const [ad, s] of kaynak) {
+      const p = h["precipitation" + s] || [], kod = h["weather_code" + s] || [], dolu = ix.filter(i => p[i] != null);
+      if (!dolu.length || dolu.length < ix.length * 0.8) continue;
+      const mm = dolu.reduce((t, i) => t + Number(p[i]), 0), yas = dolu.filter(i => Number(p[i]) >= 0.1);
+      const karli = yas.filter(i => [71, 73, 75, 77, 85, 86].includes(Number(kod[i]))).length;
+      oylar.push({ ad, mm, yagis: mm >= YAGIS_GUN_MM, kar: yas.length > 0 && karli > yas.length / 2, saat: yas.map(i => Math.floor(((zaman[i] + of) % GUN_S) / 3600)) });
+    }
+    if (oylar.length < (tek ? 1 : 2)) break;
+    const evet = oylar.filter(o => o.yagis), yagis = evet.length > oylar.length / 2;
+    // Başlangıç: yağış diyen modellerin çoğunda yağışın görüldüğü ilk 6 saatlik dilim
+    const dilim = yagis ? [0, 1, 2, 3].find(d => evet.filter(o => o.saat.some(x => Math.floor(x / 6) === d)).length > evet.length / 2) : undefined;
+    out.push({ g, ms: ((ilk + g) * GUN_S - of + 43200) * 1000, oy: evet.length, n: oylar.length, diyen: evet.map(o => o.ad), yagis, kar: yagis && evet.filter(o => o.kar).length > evet.length / 2, dilim: dilim ?? null });
+  }
+  return out;
+}
+// Ekrandaki cümleler. simdi: şu an yağış var. hafif: 12 saatlik şeritte az da olsa yağış var (iki kart çelişmesin).
+function yagisGelisi(gunler, tz, simdi = false, hafif = false) {
+  if (!gunler || !gunler.length) return null;
+  const f = (ms, o) => new Intl.DateTimeFormat("tr-TR", { ...o, timeZone: tz || undefined }).format(new Date(ms));
+  const ad = d => d.g === 0 ? "bugün" : d.g === 1 ? "yarın" : `${f(d.ms, { weekday: "long" })} (${f(d.ms, { day: "numeric", month: "long" })})`;
+  const buyut = s => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1), son = gunler[gunler.length - 1], not = [];
+  if (simdi) {
+    const kuru = gunler.find(d => d.g > 0 && !d.yagis);
+    return { baslik: "Şu an yağış var.", not: kuru ? `İlk kuru gün: ${ad(kuru)}.` : `${buyut(ad(son))} dahil her gün yağış görünüyor.` };
+  }
+  const gelis = gunler.find(d => d.yagis), once = gunler.filter(d => !d.yagis && d.oy > 0 && (!gelis || d.g < gelis.g))[0];
+  let baslik;
+  if (!gelis) baslik = son.g === 0 ? "Bugün belirgin yağış görünmüyor." : `Önümüzdeki ${son.g + 1} günde belirgin yağış görünmüyor.`;
+  else {
+    const ne = `${hafif && gelis.g > 0 ? "belirgin " : ""}${gelis.kar ? "kar" : "yağış"}`, dl = ["sabaha karşı", "sabah", "öğleden sonra", "akşam"][gelis.dilim];
+    if (gelis.g <= 3) baslik = `${buyut(ne)} ${ad(gelis)}${dl ? ` ${dl}` : ""} bekleniyor.`;
+    else if (gelis.g <= 5) baslik = `${buyut(ne)} ${ad(gelis)} günü geliyor gibi.`;
+    else baslik = `${buyut(ne)} ${ad(gelis)} civarında gelebilir, henüz kesin değil.`;
+    let bit = gelis; for (const d of gunler) if (d.g === bit.g + 1 && d.yagis) bit = d;
+    if (bit.g > gelis.g) not.push(`${bit.g - gelis.g + 1} gün üst üste yağışlı görünüyor.`);
+    if (gelis.g >= 4) not.push("Günü bir iki gün oynayabilir.");
+  }
+  if (hafif && !(gelis && gelis.g === 0)) not.unshift("Önümüzdeki saatlerde çok hafif yağış olabilir.");
+  if (once) not.push(`Yalnızca ${once.diyen.join(" ve ")} ${gelis ? "daha erken, " : ""}${ad(once)} için yağış gösteriyor.`);
+  return { baslik, not: not.join(" ") };
+}

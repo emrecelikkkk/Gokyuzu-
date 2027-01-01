@@ -968,6 +968,19 @@
         document.getElementById("stripHeadline").textContent = onOnRiviBasligi(serit, gozlem ? "olcum" : isRain(heroKod) || isSnow(heroKod) || (topluluk != null && topluluk >= 40 && "topluluk")) + "." + (yagisCum ? " " + yagisCum : "");
         document.getElementById("stripNote").textContent = `${yedekMi ? "Yedek kaynakta yağış olasılığı yok, yalnızca miktar gösterilir." : "Yağış %, modelin olasılık tahminidir."} Bugün toplam yağış: ${best.prec24} mm.`;
 
+        // Yağış ne zaman geliyor: üç modelin gün gün oyu (bkz. core.js)
+        const yGun = yagisGunleri(res.hourly, nowIdx, utcOffS);
+        const gelis = yagisGelisi(yGun, state.tz, !!gozlem || isRain(heroKod) || isSnow(heroKod), !!yagisCum);
+        document.getElementById("gelisBaslik").textContent = gelis ? gelis.baslik : "Yağış günü için yeterli veri yok.";
+        document.getElementById("gelisNot").textContent = gelis ? gelis.not : "";
+        document.getElementById("gelisGunler").innerHTML = yGun.map(d => `
+          <div class="hs-item${d.yagis ? " yagisli" : ""}">
+            <div class="hs-t">${d.g === 0 ? "Bugün" : escHtml(new Intl.DateTimeFormat("tr-TR", { weekday: "short", day: "numeric", timeZone: state.tz }).format(new Date(d.ms)))}</div>
+            <div class="hs-i" aria-hidden="true">${d.yagis ? (d.kar ? "❄️" : "🌧️") : d.oy ? "🌦️" : "·"}</div>
+            <div class="hs-p">${d.oy}/${d.n}</div>
+          </div>`).join("");
+        document.getElementById("gelisAciklama").textContent = yGun.length ? `${yedekMi ? "Yedek kaynakta tek tahmin var." : "Sayı, o gün yağış diyen modelleri gösterir (2/3: üç modelden ikisi)."} 4. günden sonrası kesin değildir, yalnızca fikir verir.` : "";
+
         // Hero & Özet
         document.getElementById("heroTemp").textContent = `${Math.round(effectiveTemp)}°`;
         document.getElementById("heroCond").textContent = `${heroSimgesi(heroKod, isDayNow, getWmoEmoji(heroKod))} ${getWmoText(heroKod)}`;
@@ -1239,7 +1252,7 @@
             <div style="color:#38bdf8;">💧 ${dProbs && dProbs[i] != null ? `%${dProbs[i]}` : `${+Number((res.daily.precipitation_sum_best_match || res.daily.precipitation_sum || [])[i] ?? 0).toFixed(1)} mm`}</div>
             <div class="daily-temps"><span>${Math.round(mins[i])}°</span><div class="temp-bar-wrap"><div class="temp-bar-fill" style="left:${left}%;width:${w}%;"></div></div><b>${Math.round(maxs[i])}°</b></div>
           </div>`;
-        }).join("") + `<div class="daily-note">Yalnızca 1–3 günlük tahminler gösterilir. Daha uzun vadeli tahminler kış aylarında güvenilirliği düşük olduğu için gizlenmiştir.</div>`;
+        }).join("") + `<div class="daily-note">Yalnızca 1–3 günlük tahminler gösterilir. Daha uzun vade kış aylarında güvenilir olmadığı için gizlidir; olası yağış günleri "Yağış ne zaman geliyor?" kartındadır.</div>`;
 
         if (scanRes) {
           const sArr = Array.isArray(scanRes) ? scanRes : [scanRes];

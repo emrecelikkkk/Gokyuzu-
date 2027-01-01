@@ -6,6 +6,7 @@ ECMWF, GFS ve ICON modellerini yan yana gösteren, topluluk (ensemble) sıcaklı
 
 - **Sıcaklık topluluk eğrisi:** ECMWF ensemble üyeleri (spaghetti) ve ana tahmin
 - **Sonraki 2 saat:** saatlik yağış zamanlaması ve topluluk yağış oranı
+- **Yağış ne zaman geliyor?:** ECMWF, ICON ve GFS'in gün gün oyu; yarısından çoğu en az 0,5 mm derse gün yağışlı sayılır. Gün isabeti henüz ölçülmedi
 - **Yükseklik düzeltmesi:** GPS rakımı ile model rakımı farkına göre (−6.5 °C/km), tüm değerlerde tutarlı
 - **Kar/yağmur fazı:** 0°C izotermi ile nokta rakımı karşılaştırması, kar üstü yağmur uyarısı
 - **Karma sıcaklık:** başlangıçta %30 ECMWF + %70 ICON; Doğruluk deposunun haftalık Türkiye ölçümü (`results/turkiye.json`) payları kendiliğinden günceller, ulaşılamazsa uygulama aynen çalışır (ilk seçim: Türkiye'deki 50 havalimanının 45 günlük ölçümüyle seçildi: `tests/turkiye.html`)

@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body>
   <canvas id="skyCanvas"></canvas>
@@ -96,6 +96,15 @@
       <div class="strip-head" id="stripHeadline">Veriler hazırlanıyor...</div>
       <div class="hour-strip" id="hourStrip" aria-label="12 saatlik tahmin"></div>
       <div class="strip-note" id="stripNote"></div>
+    </section>
+
+    <!-- 3c. YAĞIŞ NE ZAMAN GELİYOR: modellerin oyuna göre ilk yağışlı gün -->
+    <section class="card hour-card">
+      <div class="card-title">☔ YAĞIŞ NE ZAMAN GELİYOR?</div>
+      <div class="strip-head" id="gelisBaslik">Veriler hazırlanıyor...</div>
+      <div class="gelis-not" id="gelisNot"></div>
+      <div class="hour-strip" id="gelisGunler" aria-label="Gün gün yağış diyen model sayısı"></div>
+      <div class="strip-note" id="gelisAciklama"></div>
     </section>
 
     <!-- 4. SAATLİK SICAKLIK SPAGHETTİ EĞRİSİ & YAĞIŞ İHTİMALİ -->
@@ -300,14 +309,14 @@
       });
     })();
   </script>
-  <script src="core.js?v=22"></script>
-  <script src="istasyon.js?v=22"></script>
-  <script src="app.js?v=22"></script>
+  <script src="core.js?v=23"></script>
+  <script src="istasyon.js?v=23"></script>
+  <script src="app.js?v=23"></script>
   <script>
     // Sürüm kontrolü: core.js eski kalmışsa hangi fonksiyonun eksik olduğunu gösterir
     (function () {
       var gerekli = ["tutarliYagisKodu", "kisaYakinTakip", "onOnRiviBasligi", "saatlikSerit", "mmEtiket",
-                     "filterAdviceMsgs", "sunTimesUTC", "themeFor", "sahneSvg", "visibilityClass", "yagisSaatiDuzelt", "istasyonBilgisi"];
+                     "filterAdviceMsgs", "sunTimesUTC", "themeFor", "sahneSvg", "visibilityClass", "yagisSaatiDuzelt", "istasyonBilgisi", "yagisGelisi"];
       var eksik = gerekli.filter(function (f) { return typeof window[f] !== "function"; });
       if (eksik.length) {
         var b = document.getElementById("netErrorBanner");

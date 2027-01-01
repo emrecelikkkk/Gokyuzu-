@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
 const ctx = { Date }; vm.createContext(ctx);
 vm.runInContext(src + '\n;this.__e={' + [
   'escHtml','stdSurfacePressure','classifySurfacePressure','fmtTime','fmtDay','nearTermSummary',
-  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tavsiyeTuru','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi','radarDbz','radarOzeti','metarYagis','simdikiYagis','olcumKuru','sisKodu'
+  'describeNearTerm','snowPhaseMessage','memberKeys','alignEnsemble','ensembleRainProb','lapseDelta','aqiCategory','sunTimesUTC','rainSoonFlag','rainChangeEvent','rainSoonHyst','themeFor','visibilityClass','strongSnowPhaseFlag','filterAdviceMsgs','tavsiyeTuru','yagisGunleri','yagisGelisi','tutarliYagisKodu','kisaYakinTakip','saatSimgesi','saatlikSerit','onOnRiviBasligi','heroSimgesi','mmEtiket','yagisSaatiDuzelt','yukseklikDuzeltmesi','karmaAgirlikliDeger','dogrulukPayi','karmaDizi','yagisPenceresi','yagisCumlesi','radarDbz','radarOzeti','metarYagis','simdikiYagis','olcumKuru','sisKodu'
 ].join(',') + '};', ctx);
 const F = ctx.__e;
 // vm bağlamındaki diziler farklı realm'de; karşılaştırmadan önce düz JSON'a çevir
@@ -312,6 +312,23 @@ t('one dry source, nearby echo or heavier rain is not overruled', () => { assert
 t('stray weak echo (<20 dBZ) still counts as dry', () => assert.ok(F.olcumKuru(51, true, { nokta: 16, yakin: 18 })));
 t('12 h headline agrees with a 62% ensemble', () => assert.ok(F.onOnRiviBasligi([{ zaman: '09:00', yagisYuzde: 5, mm: 0, sicaklik: 6, kod: 3 }], 'topluluk').includes('çok hafif yağış olası')));
 t('fog code with clear visibility becomes overcast', () => { assert.strictEqual(F.sisKodu(45, 23700), 3); assert.strictEqual(F.sisKodu(45, 600), 45); assert.strictEqual(F.sisKodu(45, null), 45); });
+
+console.log('when does rain arrive');
+// 1 Ocak 2027 Cuma 10:00 TRT; fn(model, gün, saat) -> mm
+const YT0 = Date.UTC(2027, 0, 1, 7) / 1000, ySaat = (fn, kod = 61, n = 230) => {
+  const time = Array.from({ length: n }, (_, i) => YT0 + i * 3600), h = { time };
+  ['ecmwf_ifs025', 'icon_seamless', 'gfs_seamless'].forEach((m, k) => { h['precipitation_' + m] = time.map((t, i) => fn(k, Math.floor((i + 10) / 24), (i + 10) % 24)); h['weather_code_' + m] = time.map(() => kod); });
+  return h;
+};
+const yaz = (fn, simdi, hafif, kod, n) => F.yagisGelisi(F.yagisGunleri(ySaat(fn, kod, n), 0, 10800), 'Europe/Istanbul', simdi, hafif);
+t('Monday evening rain, all models', () => assert.deepStrictEqual(plain(yaz((k, g, s) => (g === 3 && s >= 20 ? 1 : 0))), { baslik: 'Yağış Pazartesi (4 Ocak) akşam bekleniyor.', not: '' }));
+t('one model alone is not rain, but is mentioned', () => { const x = yaz((k, g) => ((g === 2 && k === 2) || (g >= 4 && g <= 6) ? 0.3 : 0)); assert.strictEqual(x.baslik, 'Yağış Salı (5 Ocak) günü geliyor gibi.'); assert.ok(x.not.includes('3 gün üst üste') && x.not.includes('Yalnızca GFS daha erken, Pazar (3 Ocak)'), x.not); });
+t('far days are worded as uncertain', () => assert.ok(yaz((k, g) => (g === 7 ? 1 : 0)).baslik.includes('henüz kesin değil')));
+t('dry horizon counts only days with two models', () => { assert.strictEqual(yaz((k, g) => (k > 0 && g > 5 ? null : 0)).baslik, 'Önümüzdeki 6 günde belirgin yağış görünmüyor.'); });
+t('snow is called snow', () => assert.strictEqual(yaz((k, g, s) => (g === 1 && s === 8 ? 2 : 0), false, false, 73).baslik, 'Kar yarın sabah bekleniyor.'));
+t('raining now → first dry day', () => assert.deepStrictEqual(plain(yaz((k, g) => (g < 2 ? 1 : 0), true)), { baslik: 'Şu an yağış var.', not: 'İlk kuru gün: Pazar (3 Ocak).' }));
+t('light rain in the 12 h strip is not contradicted', () => { const x = yaz((k, g) => (g === 3 ? 1 : 0), false, true); assert.ok(x.baslik.startsWith('Belirgin yağış') && x.not.startsWith('Önümüzdeki saatlerde çok hafif'), x.not); });
+t('backup source (single forecast) and no data', () => { const h = { time: ySaat(() => 0).time, precipitation: ySaat((k, g) => (g === 2 ? 1 : 0)).precipitation_ecmwf_ifs025 }; assert.ok(F.yagisGelisi(F.yagisGunleri(h, 0, 10800), 'Europe/Istanbul').baslik.startsWith('Yağış Pazar')); assert.strictEqual(F.yagisGelisi(F.yagisGunleri({}, 0, 0), 'Europe/Istanbul'), null); });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -132,6 +132,7 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   V.memberPaths = await page.$$eval('#tempCurveSvg path[stroke="#94a3b8"]', els => els.length);
   V.atmos = await txt('atmosExtraGrid');
   V.footerHtml = await page.$eval('.app-footer', el => el.innerHTML);
+  V.gelis = await txt('gelisBaslik'); V.gelisN = await page.$$eval('#gelisGunler .hs-item', e => e.length);
   V.adviceIcon = await txt('adviceIcon'); V.heroCond = await txt('heroCond');
   V.legend = await page.$eval('.spaghetti-legend', el => el.textContent);
   V.radarLegend = await page.$$eval('.radar-legend-bar', els => els.length);
@@ -156,6 +157,7 @@ circle(){return{addTo(){return this}}},circleMarker(){return{addTo(){return this
   check('hourly labels in location tz', () => assert.strictEqual(V.firstHourLabel, expectedFirst, `${V.firstHourLabel} vs ${expectedFirst}`));
   if (!NO_API_SUN) check('timezone test is discriminating', () => assert.notStrictEqual(expectedFirst, browserTzLabel));
   check('summary card icon matches the hero (no sun at night)', () => assert.ok(V.heroCond.startsWith(V.adviceIcon), `${V.adviceIcon} vs ${V.heroCond}`));
+  check('rain arrival card is filled', () => assert.ok(V.gelis.startsWith('Şu an yağış var') && V.gelisN >= 8, V.gelis + V.gelisN));
   // --- Yükseklik düzeltmesi tutarlılığı (2300 m GPS, 1900 m model → -2.6 °C) ---
   check('lapse pill shows the correction', () => assert.ok(/-2\.6/.test(V.lapse), V.lapse));
   check('hero temp corrected (5 - 2.6 ≈ 2°)', () => assert.strictEqual(V.hero, '2°', V.hero));
